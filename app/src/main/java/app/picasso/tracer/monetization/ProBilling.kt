@@ -20,6 +20,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
@@ -122,12 +123,19 @@ class ProBilling @Inject constructor(
         }
     }
 
+    /**
+     * Syncs Pro with what Play says is owned: unlocks it, finishes any acknowledgement that never
+     * went through (Play refunds purchases left unacknowledged for three days), and locks it again
+     * after a refund. When Play can't be asked, the current state stays.
+     */
     fun restore() {
         scope.launch {
-            val owned = queryOwnedPro()
+            val purchases = queryPurchases()
+            val owned = ownsPro(purchases?.map { it.toOwned() }, productId()) ?: return@launch
+            settings.setProUnlocked(owned)
             if (owned) {
-                settings.setProUnlocked(true)
                 _events.emit(ProEvent.Restored)
+                purchases.orEmpty().filter { it.isPaidPro() }.forEach { acknowledgeIfNeeded(it) }
             }
         }
     }
@@ -145,29 +153,36 @@ class ProBilling @Inject constructor(
     }
 
     private suspend fun handlePurchases(purchases: List<Purchase>?): Boolean {
-        val purchase = purchases?.firstOrNull {
-            it.products.contains(productId()) &&
-                it.purchaseState == Purchase.PurchaseState.PURCHASED
-        } ?: return false
-        if (!purchase.isAcknowledged) {
-            val result = acknowledge(purchase.purchaseToken)
-            if (result.responseCode != BillingClient.BillingResponseCode.OK) return false
-        }
+        val purchase = purchases?.firstOrNull { it.isPaidPro() } ?: return false
+        // Paid is paid: unlock first. A failed acknowledgement is retried on the next connect.
         settings.setProUnlocked(true)
+        acknowledgeIfNeeded(purchase)
         return true
     }
 
-    private suspend fun queryOwnedPro(): Boolean {
-        val c = client?.takeIf { it.isReady } ?: return false
+    private fun Purchase.toOwned() =
+        OwnedPurchase(products, paid = purchaseState == Purchase.PurchaseState.PURCHASED)
+
+    private fun Purchase.isPaidPro(): Boolean = toOwned().isPaid(productId())
+
+    private suspend fun acknowledgeIfNeeded(purchase: Purchase) {
+        if (purchase.isAcknowledged) return
+        repeat(ACK_ATTEMPTS) { attempt ->
+            val result = acknowledge(purchase.purchaseToken)
+            if (result.responseCode == BillingClient.BillingResponseCode.OK) return
+            if (attempt < ACK_ATTEMPTS - 1) delay(ACK_RETRY_MS shl attempt)
+        }
+    }
+
+    /** Everything Play says this user owns, or null when Play could not be asked. */
+    private suspend fun queryPurchases(): List<Purchase>? {
+        val c = client?.takeIf { it.isReady } ?: return null
         val params = QueryPurchasesParams.newBuilder()
             .setProductType(BillingClient.ProductType.INAPP)
             .build()
         val result = c.queryPurchasesAsync(params)
-        return result.billingResult.responseCode == BillingClient.BillingResponseCode.OK &&
-            result.purchasesList.any {
-                it.products.contains(productId()) &&
-                    it.purchaseState == Purchase.PurchaseState.PURCHASED
-            }
+        if (result.billingResult.responseCode != BillingClient.BillingResponseCode.OK) return null
+        return result.purchasesList
     }
 
     private suspend fun queryProDetails(): ProductDetails? {
@@ -203,7 +218,7 @@ class ProBilling @Inject constructor(
             client = built
             built.startConnection(object : BillingClientStateListener {
                 override fun onBillingSetupFinished(result: BillingResult) {
-                    cont.resume(Unit)
+                    if (cont.isActive) cont.resume(Unit)
                 }
 
                 override fun onBillingServiceDisconnected() {
@@ -224,4 +239,19 @@ class ProBilling @Inject constructor(
             AcknowledgePurchaseParams.newBuilder().setPurchaseToken(token).build(),
         )
     }
+
+    private companion object {
+        const val ACK_ATTEMPTS = 3
+        const val ACK_RETRY_MS = 2_000L
+    }
 }
+
+/** The parts of a Play purchase that decide whether Pro is owned, free of Billing types for tests. */
+internal data class OwnedPurchase(val products: List<String>, val paid: Boolean) {
+    /** Pending purchases (cash, slow cards) don't count until they are paid. */
+    fun isPaid(productId: String): Boolean = paid && productId in products
+}
+
+/** Whether Pro is owned, or null when Play could not be asked ([purchases] is null). */
+internal fun ownsPro(purchases: List<OwnedPurchase>?, productId: String): Boolean? =
+    purchases?.any { it.isPaid(productId) }
