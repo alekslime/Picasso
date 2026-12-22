@@ -40,7 +40,8 @@ class SettingsRepositoryTest {
     fun `fresh store emits defaults`() = runTest {
         val repo = repository()
 
-        assertEquals(PicassoSettings(), repo.settings.first())
+        // The pro edition is unlocked out of the box.
+        assertEquals(PicassoSettings(proUnlocked = BuildConfig.PRO_BUILD), repo.settings.first())
     }
 
     @Test

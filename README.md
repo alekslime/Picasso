@@ -163,7 +163,7 @@ Both install side by side and keep separate projects and settings.
 ### Build from source
 
 ```sh
-./gradlew testDebugUnitTest   # unit tests
+./gradlew testBaseDebugUnitTest # unit tests
 ./gradlew assembleBaseDebug    # app/build/outputs/apk/base/debug/app-base-debug.apk
 ./gradlew assembleProDebug     # app/build/outputs/apk/pro/debug/app-pro-debug.apk
 ./gradlew installBaseDebug     # install the base app on a connected device
