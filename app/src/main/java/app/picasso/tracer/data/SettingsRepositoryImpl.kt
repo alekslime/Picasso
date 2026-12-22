@@ -1,5 +1,6 @@
 package app.picasso.tracer.data
 
+import app.picasso.tracer.domain.model.LineColor
 import app.picasso.tracer.BuildConfig
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
@@ -42,6 +43,7 @@ class SettingsRepositoryImpl @Inject constructor(
                 trainingLevel = HelpLevel.fromName(prefs[Keys.TRAINING_LEVEL]),
                 recordingSpeed = RecordingSpeed.fromName(prefs[Keys.RECORDING_SPEED])
                     ?: RecordingSpeed.DEFAULT,
+                lineColor = LineColor.fromName(prefs[Keys.LINE_COLOR]) ?: LineColor.DARK,
             )
         }
 
@@ -85,6 +87,10 @@ class SettingsRepositoryImpl @Inject constructor(
         dataStore.edit { it[Keys.RECORDING_SPEED] = speed.name }
     }
 
+    override suspend fun setLineColor(color: LineColor) {
+        dataStore.edit { it[Keys.LINE_COLOR] = color.name }
+    }
+
     override suspend fun setDefaultGrid(rows: Int, cols: Int) {
         dataStore.edit {
             it[Keys.DEFAULT_GRID_ROWS] = rows.coerceIn(1, 8)
@@ -103,5 +109,6 @@ class SettingsRepositoryImpl @Inject constructor(
         val PRO_UNLOCKED = booleanPreferencesKey("pro_unlocked")
         val TRAINING_LEVEL = stringPreferencesKey("training_level")
         val RECORDING_SPEED = stringPreferencesKey("recording_speed")
+        val LINE_COLOR = stringPreferencesKey("line_color")
     }
 }

@@ -158,6 +158,7 @@ fun ProcessingPill(modifier: Modifier = Modifier) {
 @Composable
 fun RecordingPill(
     elapsedSec: Long,
+    speed: RecordingSpeed,
     onStop: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -186,7 +187,7 @@ fun RecordingPill(
             )
             Spacer(Modifier.width(8.dp))
             Text(
-                "REC  ${formatElapsed(elapsedSec)}",
+                "REC  ${formatElapsed(elapsedSec)}" + if (speed.isSpedUp) "  ${speed.label}" else "",
                 style = MaterialTheme.typography.labelMedium,
                 color = PicassoPaper,
             )

@@ -81,7 +81,7 @@
     <string name="sign_in_failed">Sign-in failed — try again</string>
     <string name="sign_in_not_configured">Sign-in is not set up in this build yet</string>
     <string name="pro">Picasso Pro</string>
-    <string name="pro_tagline">Support Picasso and unlock power features</string>
+    <string name="pro_tagline">AR anchor and no ads. One payment, no subscription.</string>
     <string name="pro_buy">Go Pro</string>
     <string name="pro_unlocked">Pro unlocked — thank you</string>
     <string name="pro_restore">Restore purchase</string>
@@ -165,8 +165,16 @@
     <string name="timelapse_processing">Making timelapse…</string>
     <string name="back">Back</string>
     <string name="reset_view">Reset view</string>
-    <string name="collapse_panel">Hide panel</string>
-    <string name="expand_panel">Show panel</string>
+    <string name="view_reset">View reset</string>
+    <string name="line_color">Line color</string>
+    <string name="line_color_dark">Dark lines</string>
+    <string name="line_color_white">White lines</string>
+    <string name="line_color_orange">Orange lines</string>
+    <string name="line_color_blue">Blue lines</string>
+    <string name="decrease">Decrease %1$s</string>
+    <string name="increase">Increase %1$s</string>
+    <string name="steps_close">Close steps</string>
+    <string name="clear_search">Clear search</string>
     <string name="tools">Tools</string>
     <string name="tab_image">Image</string>
     <string name="tab_assist">Assist</string>
@@ -220,8 +228,7 @@
     <string name="error_loading_image">Could not load that image</string>
     <string name="camera_error">Camera unavailable: %1$s</string>
     <string name="training_wheels">Training wheels</string>
-    <string name="training_off">Off</string>
-    <string name="training_full">Full image</string>
+    <string name="training_full">Full</string>
     <string name="training_values">Values</string>
     <string name="training_outline">Outline</string>
     <string name="training_guides">Guides</string>

@@ -69,10 +69,10 @@ val PicassoTypography = Typography(
     ),
     labelMedium = TextStyle(
         fontFamily = JetBrainsMonoFamily, fontWeight = FontWeight.Medium,
-        fontSize = 11.sp, lineHeight = 14.sp, letterSpacing = 0.6.sp,
+        fontSize = 12.sp, lineHeight = 16.sp, letterSpacing = 0.6.sp,
     ),
     labelSmall = TextStyle(
         fontFamily = JetBrainsMonoFamily, fontWeight = FontWeight.Normal,
-        fontSize = 10.sp, lineHeight = 12.sp, letterSpacing = 0.4.sp,
+        fontSize = 12.sp, lineHeight = 16.sp, letterSpacing = 0.sp,
     ),
 )

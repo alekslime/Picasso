@@ -63,7 +63,8 @@
 
 <h3><img src="assets/readme/icon-trace.svg" height="24" align="absmiddle" alt=""> Trace</h3>
 
-- Full-screen camera with a slim dock: lock, flip, torch, reset and opacity
+- Full-screen camera with a slim dock: lock, torch, record, reset and opacity
+- Focus mode: lock the overlay and the controls fade away until you tap
 - A Tools sheet for everything else, in four short tabs
 - Works in landscape, with the dock beside the camera
 

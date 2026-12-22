@@ -1,5 +1,6 @@
 package app.picasso.tracer.filters
 
+import app.picasso.tracer.domain.model.LineColor
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.ColorMatrixColorFilter
@@ -13,14 +14,16 @@ object GpuFilters {
 
     /**
      * Combined draw-time filter: the trace filter first, then the brightness/contrast
-     * adjustment. Null when everything is at its default (no GPU pass needed).
+     * adjustment. Null when everything is at its default (no GPU pass needed). Pass [lineColor]
+     * only for outline bitmaps: it repaints every pixel and keeps just the transparency.
      */
     fun colorFilterFor(
         filter: TraceFilter,
         brightness: Float = 0f,
         contrast: Float = 1f,
+        lineColor: LineColor = LineColor.DARK,
     ): ColorFilter? {
-        val filterMatrix = matrixFor(filter)
+        val filterMatrix = lineMatrix(lineColor) ?: matrixFor(filter)
         val light = lightMatrix(brightness, contrast)
         val combined = when {
             light == null -> filterMatrix
@@ -29,6 +32,20 @@ object GpuFilters {
             else -> ColorMatrix(light.values.copyOf()).apply { timesAssign(filterMatrix) }
         } ?: return null
         return ColorMatrixColorFilter(combined)
+    }
+
+    /** Repaints black outlines in [color]; null for dark lines, which need no change. */
+    internal fun lineMatrix(color: LineColor): ColorMatrix? {
+        if (color == LineColor.DARK) return null
+        val argb = color.argb
+        return ColorMatrix(
+            floatArrayOf(
+                0f, 0f, 0f, 0f, ((argb shr 16) and 0xFF).toFloat(),
+                0f, 0f, 0f, 0f, ((argb shr 8) and 0xFF).toFloat(),
+                0f, 0f, 0f, 0f, (argb and 0xFF).toFloat(),
+                0f, 0f, 0f, 1f, 0f,
+            ),
+        )
     }
 
     private fun matrixFor(filter: TraceFilter): ColorMatrix? = when (filter) {

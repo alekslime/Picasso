@@ -26,4 +26,6 @@ data class PicassoSettings(
     val trainingLevel: HelpLevel? = null,
     /** How much faster than real time new recordings are saved; remembered across sessions. */
     val recordingSpeed: RecordingSpeed = RecordingSpeed.DEFAULT,
+    /** Colour outlines are drawn in. */
+    val lineColor: LineColor = LineColor.DARK,
 )

@@ -99,6 +99,7 @@ fun PicassoSlider(
     onValueChange: (Float) -> Unit,
     modifier: Modifier = Modifier,
     valueRange: ClosedFloatingPointRange<Float> = 0f..1f,
+    steps: Int = 0,
     bubbleLabel: ((Float) -> String)? = null,
 ) {
     val haptics = LocalHapticFeedback.current
@@ -147,6 +148,7 @@ fun PicassoSlider(
             onValueChange(v)
         },
         valueRange = valueRange,
+        steps = steps,
         interactionSource = interaction,
         colors = colors,
         thumb = {

@@ -1,5 +1,8 @@
 package app.picasso.tracer.ui.home
 
+import app.picasso.tracer.ui.common.labelRes
+import androidx.compose.ui.layout.layout
+import androidx.compose.foundation.lazy.grid.LazyGridScope
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -147,7 +150,9 @@ fun HomeScreen(
     viewModel: HomeViewModel = hiltViewModel(),
 ) {
     val context = LocalContext.current
-    val projects by viewModel.projects.collectAsState()
+    val loadedProjects by viewModel.loadedProjects.collectAsState()
+    val loaded = loadedProjects != null
+    val projects = loadedProjects.orEmpty()
     val library by viewModel.library.collectAsState()
     val samples by viewModel.samples.collectAsState()
     val creating by viewModel.creating.collectAsState()
@@ -274,9 +279,44 @@ fun HomeScreen(
                     },
                 )
             }
+            // First thing to try in an empty app; below the library once there are tracings.
+            val sampleSection: LazyGridScope.() -> Unit = {
+                if (samples.isNotEmpty()) {
+                    item(span = { GridItemSpan(maxLineSpan) }) {
+                        PicassoSectionHeader(
+                            title = stringResource(R.string.try_sample),
+                            prominent = true,
+                            modifier = Modifier.padding(top = 12.dp).entrance(2),
+                        )
+                    }
+                    item(span = { GridItemSpan(maxLineSpan) }) {
+                        LazyRow(
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            contentPadding = PaddingValues(horizontal = HomeSidePadding),
+                            modifier = Modifier.bleed(HomeSidePadding).entrance(3),
+                        ) {
+                            itemsIndexed(samples) { index, item ->
+                                SampleCard(
+                                    item = item,
+                                    tint = SampleTints[index % SampleTints.size],
+                                    enabled = !creating,
+                                    onSelect = {
+                                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        viewModel.createSample(
+                                            item.sample,
+                                            context.getString(item.sample.nameRes),
+                                            onOpenProject,
+                                        )
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
             LazyVerticalGrid(
                 columns = GridCells.Fixed(columns),
-                contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 16.dp),
+                contentPadding = PaddingValues(start = HomeSidePadding, end = HomeSidePadding, top = 4.dp, bottom = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
                 modifier = Modifier
@@ -318,34 +358,7 @@ fun HomeScreen(
                         ResumeCard(project = project, onOpen = { onOpenProject(project.id) }, modifier = Modifier.entrance(1))
                     }
                 }
-                if (samples.isNotEmpty()) {
-                    item(span = { GridItemSpan(maxLineSpan) }) {
-                        PicassoSectionHeader(
-                            title = stringResource(R.string.try_sample),
-                            prominent = true,
-                            modifier = Modifier.padding(top = 12.dp).entrance(2),
-                        )
-                    }
-                    item(span = { GridItemSpan(maxLineSpan) }) {
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.entrance(3)) {
-                            itemsIndexed(samples) { index, item ->
-                                SampleCard(
-                                    item = item,
-                                    tint = SampleTints[index % SampleTints.size],
-                                    enabled = !creating,
-                                    onSelect = {
-                                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        viewModel.createSample(
-                                            item.sample,
-                                            context.getString(item.sample.nameRes),
-                                            onOpenProject,
-                                        )
-                                    },
-                                )
-                            }
-                        }
-                    }
-                }
+                if (loaded && projects.isEmpty()) sampleSection()
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     PicassoSectionHeader(
                         title = stringResource(R.string.library),
@@ -369,7 +382,7 @@ fun HomeScreen(
                                 trailingIcon = {
                                     if (query.isNotEmpty()) {
                                         IconButton(onClick = { viewModel.setQuery("") }) {
-                                            Icon(Icons.Default.Clear, contentDescription = null)
+                                            Icon(Icons.Default.Clear, contentDescription = stringResource(R.string.clear_search))
                                         }
                                     }
                                 },
@@ -446,7 +459,7 @@ fun HomeScreen(
                         onDelete = { deleteProject(project) },
                     )
                 }
-                if (library.isEmpty()) {
+                if (loaded && library.isEmpty()) {
                     item(span = { GridItemSpan(maxLineSpan) }) {
                         when {
                             projects.isEmpty() -> EmptyProjects()
@@ -455,6 +468,7 @@ fun HomeScreen(
                         }
                     }
                 }
+                if (projects.isNotEmpty()) sampleSection()
             }
         }
     }
@@ -481,6 +495,17 @@ fun HomeScreen(
             },
         )
     }
+}
+
+private val HomeSidePadding = 20.dp
+
+/** Widens a row by [side] on both edges so it scrolls under the grid's padding to the screen edge. */
+private fun Modifier.bleed(side: Dp): Modifier = layout { measurable, constraints ->
+    val extra = side.roundToPx() * 2
+    val placeable = measurable.measure(
+        constraints.copy(minWidth = constraints.maxWidth + extra, maxWidth = constraints.maxWidth + extra),
+    )
+    layout(constraints.maxWidth, placeable.height) { placeable.place(-extra / 2, 0) }
 }
 
 /** Big in-page header from the new design: large title, tagline and a round settings button. */
@@ -842,14 +867,6 @@ private fun ProjectCard(
             }
         }
     }
-}
-
-private fun TraceFilter.labelRes(): Int = when (this) {
-    TraceFilter.ORIGINAL -> R.string.filter_original
-    TraceFilter.GRAYSCALE -> R.string.filter_grayscale
-    TraceFilter.HIGH_CONTRAST -> R.string.filter_contrast
-    TraceFilter.EDGES -> R.string.filter_edges
-    TraceFilter.POSTERIZE -> R.string.filter_posterize
 }
 
 /** Small frosted label over the card image naming the filter the project was saved with. */

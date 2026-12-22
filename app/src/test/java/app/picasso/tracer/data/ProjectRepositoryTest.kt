@@ -1,5 +1,6 @@
 package app.picasso.tracer.data
 
+import app.picasso.tracer.domain.model.LineColor
 import app.picasso.tracer.data.local.LayerEntity
 import app.picasso.tracer.data.local.ProjectDao
 import app.picasso.tracer.data.local.ProjectEntity
@@ -85,6 +86,10 @@ private class FakeSettingsRepository(
 ) : SettingsRepository {
     private val state = MutableStateFlow(initial)
     override val settings: Flow<PicassoSettings> = state.asStateFlow()
+
+    override suspend fun setLineColor(color: LineColor) {
+        state.update { it.copy(lineColor = color) }
+    }
 
     override suspend fun setThemeMode(mode: ThemeMode) {
         state.update { it.copy(themeMode = mode) }

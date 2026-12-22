@@ -274,11 +274,11 @@ private fun GridStepper(
             modifier = Modifier.weight(1f),
         )
         IconButton(onClick = { onValue(value - 1) }) {
-            Icon(Icons.Default.Remove, contentDescription = null)
+            Icon(Icons.Default.Remove, contentDescription = stringResource(R.string.decrease, label))
         }
         Text("$value", style = MaterialTheme.typography.titleSmall, color = picassoAccentText())
         IconButton(onClick = { onValue(value + 1) }) {
-            Icon(Icons.Default.Add, contentDescription = null)
+            Icon(Icons.Default.Add, contentDescription = stringResource(R.string.increase, label))
         }
     }
 }

@@ -1,5 +1,7 @@
 package app.picasso.tracer.ui.trace
 
+import androidx.compose.material.icons.filled.SwapVert
+import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.Animatable
@@ -24,20 +26,19 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoFixHigh
+import androidx.compose.material.icons.filled.FiberManualRecord
 import androidx.compose.material.icons.filled.FlashlightOff
 import androidx.compose.material.icons.filled.FlashlightOn
 import androidx.compose.material.icons.filled.GridOn
@@ -46,8 +47,7 @@ import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.Opacity
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.SwapHoriz
-import androidx.compose.material.icons.filled.SwapVert
+import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -78,10 +78,11 @@ import androidx.compose.ui.unit.dp
 import app.picasso.tracer.R
 import app.picasso.tracer.ui.theme.PicassoInk
 import app.picasso.tracer.ui.theme.PicassoOchre
+import app.picasso.tracer.ui.theme.PicassoPaper
 import kotlin.math.roundToInt
 
 /**
- * Slim control dock under (or beside) the camera: the five quick actions, a
+ * Slim control dock under (or beside) the camera: the quick actions with Record in the middle, a
  * label-free opacity slider and one Tools button. Everything else lives in
  * [ToolsSheet], so the camera keeps almost all of the screen.
  */
@@ -90,11 +91,11 @@ fun TraceDock(
     opacity: Float,
     locked: Boolean,
     torchOn: Boolean,
+    recording: Boolean,
     onOpacity: (Float) -> Unit,
     onToggleLock: () -> Unit,
-    onFlipH: () -> Unit,
-    onFlipV: () -> Unit,
     onToggleTorch: () -> Unit,
+    onRecord: () -> Unit,
     onResetView: () -> Unit,
     onOpenTools: () -> Unit,
     modifier: Modifier = Modifier,
@@ -127,16 +128,23 @@ fun TraceDock(
                     onClick = { toggled(onToggleLock) },
                     bounce = true,
                 )
-                DockButton(Icons.Default.SwapHoriz, stringResource(R.string.flip_horizontal), false, onFlipH)
-                DockButton(Icons.Default.SwapVert, stringResource(R.string.flip_vertical), false, onFlipV)
                 DockButton(
                     icon = if (torchOn) Icons.Default.FlashlightOn else Icons.Default.FlashlightOff,
                     description = stringResource(R.string.toggle_flashlight),
                     active = torchOn,
                     onClick = { toggled(onToggleTorch) },
                 )
+                // Record brings its own haptic; red so it never reads as just another toggle.
+                DockButton(
+                    icon = if (recording) Icons.Default.Stop else Icons.Default.FiberManualRecord,
+                    description = stringResource(if (recording) R.string.stop_recording else R.string.record),
+                    active = recording,
+                    onClick = onRecord,
+                    activeColor = RecordRed,
+                    activeTint = PicassoPaper,
+                    idleTint = RecordRed,
+                )
                 DockButton(Icons.Default.Refresh, stringResource(R.string.reset_view), false, onResetView)
-                Spacer(Modifier.width(2.dp))
                 DockButton(
                     icon = Icons.Default.Tune,
                     description = stringResource(R.string.tools),
@@ -176,6 +184,9 @@ private fun DockButton(
     active: Boolean,
     onClick: () -> Unit,
     bounce: Boolean = false,
+    activeColor: Color = PicassoOchre,
+    activeTint: Color = PicassoInk,
+    idleTint: Color = MaterialTheme.colorScheme.onSurface,
 ) {
     // Squeeze, then spring back whenever the state flips (not on first composition).
     val scale = remember { Animatable(1f) }
@@ -187,8 +198,8 @@ private fun DockButton(
             scale.animateTo(1f, spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium))
         }
     }
-    val container by animateColorAsState(if (active) PicassoOchre else MaterialTheme.colorScheme.surfaceContainerHigh, tween(160), label = "dockBg")
-    val tint by animateColorAsState(if (active) PicassoInk else MaterialTheme.colorScheme.onSurface, tween(160), label = "dockTint")
+    val container by animateColorAsState(if (active) activeColor else MaterialTheme.colorScheme.surfaceContainerHigh, tween(160), label = "dockBg")
+    val tint by animateColorAsState(if (active) activeTint else idleTint, tween(160), label = "dockTint")
     // Every dock button dips while held and springs back on release; the lock's bounce stacks on top.
     val press = remember { MutableInteractionSource() }
     val pressed by press.collectIsPressedAsState()
@@ -200,7 +211,7 @@ private fun DockButton(
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
-            .size(44.dp)
+            .size(48.dp)
             .graphicsLayer {
                 scaleX = scale.value * pressScale
                 scaleY = scale.value * pressScale
@@ -221,11 +232,13 @@ private fun DockButton(
                 current,
                 contentDescription = description,
                 tint = tint,
-                modifier = Modifier.size(20.dp),
+                modifier = Modifier.size(22.dp),
             )
         }
     }
 }
+
+private val RecordRed = Color(0xFFD9493A)
 
 /**
  * Everything beyond the quick actions, grouped into four short tabs so only a
@@ -346,6 +359,25 @@ private fun ToolTab(
             style = MaterialTheme.typography.labelSmall,
             color = content,
             maxLines = 1,
+        )
+    }
+}
+
+/** Mirrors the image being edited. */
+@Composable
+fun FlipBar(onFlipH: () -> Unit, onFlipV: () -> Unit, modifier: Modifier = Modifier) {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = modifier) {
+        PicassoFilterChip(
+            selected = false,
+            onClick = onFlipH,
+            label = stringResource(R.string.flip_horizontal),
+            leadingIcon = { Icon(Icons.Default.SwapHoriz, contentDescription = null) },
+        )
+        PicassoFilterChip(
+            selected = false,
+            onClick = onFlipV,
+            label = stringResource(R.string.flip_vertical),
+            leadingIcon = { Icon(Icons.Default.SwapVert, contentDescription = null) },
         )
     }
 }

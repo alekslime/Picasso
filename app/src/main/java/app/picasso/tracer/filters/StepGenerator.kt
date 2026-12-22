@@ -57,5 +57,8 @@ class StepGenerator @Inject constructor(
 
     companion object {
         const val COUNT = 5
+
+        /** Layers that are line drawings (soft detail and full outline) rather than pictures. */
+        val OUTLINE_LAYERS = 2..3
     }
 }

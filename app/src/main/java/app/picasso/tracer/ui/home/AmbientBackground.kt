@@ -18,7 +18,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.unit.dp
@@ -27,7 +26,7 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 /**
- * Slow, quiet motion behind Home: two soft brush swooshes that drift and three dots that glow and float.
+ * Slow, quiet motion behind Home: two soft brush swooshes that drift.
  * One 24 s loop drives everything and is only read while drawing, so nothing recomposes. Every element
  * uses a whole number of cycles per loop so the restart is seamless. With system animations off it
  * draws a still frame.
@@ -83,16 +82,5 @@ fun Modifier.ambientMotion(): Modifier {
                 style = Stroke(width = 30.dp.toPx(), cap = StrokeCap.Round),
             )
         }
-
-        glowDot(color, Offset(0.58f * w + sin(p * 2f) * 6.dp.toPx(), 0.045f * h + cos(p) * 8.dp.toPx()), pulse = sin(p * 3f))
-        glowDot(color, Offset(0.07f * w + cos(p * 2f) * 6.dp.toPx(), 0.40f * h + sin(p) * 8.dp.toPx()), pulse = sin(p * 3f + 2f))
-        glowDot(color, Offset(0.70f * w + sin(p * 2f + 1f) * 6.dp.toPx(), 0.97f * h + cos(p + 1f) * 8.dp.toPx()), pulse = sin(p * 3f + 4f))
     }
-}
-
-/** A small bright dot with a soft halo; [pulse] in -1..1 swells and dims it. */
-private fun DrawScope.glowDot(color: Color, center: Offset, pulse: Float) {
-    val k = 0.5f + 0.5f * pulse
-    drawCircle(color.copy(alpha = 0.10f + 0.16f * k), radius = (10f + 6f * k).dp.toPx(), center = center)
-    drawCircle(color.copy(alpha = 0.55f + 0.45f * k), radius = 3.5.dp.toPx(), center = center)
 }

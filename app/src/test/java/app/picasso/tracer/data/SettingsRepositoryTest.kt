@@ -1,5 +1,6 @@
 package app.picasso.tracer.data
 
+import app.picasso.tracer.domain.model.LineColor
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import app.picasso.tracer.BuildConfig
 import app.picasso.tracer.camera.RecordingSpeed
@@ -102,5 +103,13 @@ class SettingsRepositoryTest {
         assertEquals(RecordingSpeed.X8, repo.settings.first().recordingSpeed)
         repo.setRecordingSpeed(RecordingSpeed.NORMAL)
         assertEquals(RecordingSpeed.NORMAL, repo.settings.first().recordingSpeed)
+    }
+
+    @Test
+    fun `line color defaults to dark and persists`() = runTest {
+        val repo = repository()
+        assertEquals(LineColor.DARK, repo.settings.first().lineColor)
+        repo.setLineColor(LineColor.WHITE)
+        assertEquals(LineColor.WHITE, repo.settings.first().lineColor)
     }
 }

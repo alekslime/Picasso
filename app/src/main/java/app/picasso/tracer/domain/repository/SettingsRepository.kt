@@ -1,5 +1,6 @@
 package app.picasso.tracer.domain.repository
 
+import app.picasso.tracer.domain.model.LineColor
 import app.picasso.tracer.camera.RecordingSpeed
 import app.picasso.tracer.domain.model.HelpLevel
 import app.picasso.tracer.domain.model.PicassoSettings
@@ -28,4 +29,7 @@ interface SettingsRepository {
 
     /** Remembers the speed new recordings are saved at. */
     suspend fun setRecordingSpeed(speed: RecordingSpeed)
+
+    /** Remembers the colour outlines are drawn in. */
+    suspend fun setLineColor(color: LineColor)
 }

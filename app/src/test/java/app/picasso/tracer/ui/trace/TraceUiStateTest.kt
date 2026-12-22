@@ -1,5 +1,8 @@
 package app.picasso.tracer.ui.trace
 
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import app.picasso.tracer.domain.model.HelpLevel
 import app.picasso.tracer.domain.model.OverlayLayer
 import app.picasso.tracer.domain.model.OverlayTransform
 import app.picasso.tracer.domain.model.Project
@@ -143,5 +146,21 @@ class TraceUiStateTest {
         state = state.withActiveSettingsStored().withActiveImage(7)
         assertEquals(layerMove, state.transform)
         assertEquals(TraceFilter.GRAYSCALE, state.filter)
+    }
+
+    @Test
+    fun `line color applies only while a line drawing is on screen`() {
+        assertFalse(TraceUiState().showsOutline)
+        assertTrue(TraceUiState(filter = TraceFilter.EDGES).showsOutline)
+        assertTrue(TraceUiState(trainingLevel = HelpLevel.OUTLINE).showsOutline)
+        assertTrue(TraceUiState(stepIndex = 3).showsOutline)
+        // Training wheels and steps replace the filter, so an Outline filter underneath doesn't count.
+        assertFalse(TraceUiState(filter = TraceFilter.EDGES, trainingLevel = HelpLevel.FULL).showsOutline)
+        assertFalse(TraceUiState(filter = TraceFilter.EDGES, stepIndex = 0).showsOutline)
+    }
+
+    @Test
+    fun `compare flash stays under three flashes a second`() {
+        assertTrue(MAX_STROBE_HZ < 3f)
     }
 }

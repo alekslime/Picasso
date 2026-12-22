@@ -1,5 +1,8 @@
 package app.picasso.tracer.ui.trace
 
+import kotlinx.coroutines.withContext
+import app.picasso.tracer.filters.ImageFilters
+import app.picasso.tracer.domain.model.LineColor
 import android.app.Activity
 import android.graphics.Bitmap
 import android.graphics.SurfaceTexture
@@ -119,7 +122,20 @@ data class TraceUiState(
     val trainingLevel: HelpLevel? = null,
     // Set after a finished tracing is saved: offers to take one level of help away.
     val suggestLessHelp: Boolean = false,
+    // Colour of outline drawings (remembered in settings).
+    val lineColor: LineColor = LineColor.DARK,
 ) {
+    /** True when the image on screen is a line drawing, which [lineColor] applies to. */
+    val showsOutline: Boolean
+        get() {
+            val step = if (trainingLevel != null) trainingLevel.stepLayerIndex else stepIndex
+            return when {
+                step != null -> step in StepGenerator.OUTLINE_LAYERS
+                trainingLevel != null -> false
+                else -> filter == TraceFilter.EDGES
+            }
+        }
+
     /** True when training wheels are on and there is still help left to remove. */
     val canGraduate: Boolean
         get() = trainingLevel?.canGraduate == true
@@ -189,6 +205,17 @@ private fun TraceUiState.savedFields() = SavedFields(
 internal fun Flow<TraceUiState>.autoSaves(quietMs: Long = 600): Flow<TraceUiState> =
     distinctUntilChangedBy { it.savedFields() }.drop(1).debounce(quietMs)
 
+/** Small previews of one image for the filter picker; the GPU filters reuse [source]. */
+data class FilterThumbs(
+    val path: String,
+    val source: Bitmap,
+    val edges: Bitmap,
+    val posterized: Bitmap,
+)
+
+/** What a reset replaced, so it can be undone. */
+private data class ResetSnapshot(val layerId: Long?, val transform: OverlayTransform, val opacity: Float)
+
 @HiltViewModel
 class TraceViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
@@ -212,6 +239,11 @@ class TraceViewModel @Inject constructor(
     /** Outlives this ViewModel just long enough to finish the save made on the way out. */
     private val exitSaveScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
+    private val _filterThumbs = MutableStateFlow<FilterThumbs?>(null)
+    val filterThumbs: StateFlow<FilterThumbs?> = _filterThumbs.asStateFlow()
+
+    private var beforeReset: ResetSnapshot? = null
+    private var thumbsJob: Job? = null
     private var filterJob: Job? = null
     private var strobeJob: Job? = null
     private var stepsJob: Job? = null
@@ -285,6 +317,11 @@ class TraceViewModel @Inject constructor(
         viewModelScope.launch {
             settings.settings.map { it.proUnlocked }.distinctUntilChanged().collect { pro ->
                 _uiState.update { it.copy(proUnlocked = pro) }
+            }
+        }
+        viewModelScope.launch {
+            settings.settings.map { it.lineColor }.distinctUntilChanged().collect { color ->
+                _uiState.update { it.copy(lineColor = color) }
             }
         }
         proBilling.connect()
@@ -451,7 +488,11 @@ class TraceViewModel @Inject constructor(
     fun resetView() {
         viewModelScope.launch {
             val opacity = settings.settings.first().defaultOpacity
-            val layer = _uiState.value.activeLayer
+            val current = _uiState.value
+            val layer = current.activeLayer
+            val currentOpacity = layer?.opacity ?: current.opacity
+            if (current.transform == OverlayTransform.initial() && currentOpacity == opacity) return@launch
+            beforeReset = ResetSnapshot(layer?.id, current.transform, currentOpacity)
             // A layer resets its own opacity; the base opacity stays with the base image.
             if (layer != null) runCatching { repository.updateLayer(layerController.liveLayer(layer).copy(opacity = opacity)) }
             _uiState.update {
@@ -459,9 +500,26 @@ class TraceViewModel @Inject constructor(
                     transform = OverlayTransform.initial(),
                     opacity = if (layer == null) opacity else it.opacity,
                     placementTick = it.placementTick + 1,
+                    noticeRes = R.string.view_reset,
                 )
             }
         }
+    }
+
+    /** Puts back the placement and opacity the last reset replaced, if that image is still on screen. */
+    fun undoReset() {
+        val before = beforeReset ?: return
+        beforeReset = null
+        val layer = _uiState.value.activeLayer
+        if (layer?.id != before.layerId) return
+        _uiState.update {
+            it.copy(
+                transform = before.transform,
+                opacity = if (layer == null) before.opacity else it.opacity,
+                placementTick = it.placementTick + 1,
+            )
+        }
+        if (layer != null) layerController.setLayerOpacity(layer.id, before.opacity)
     }
 
     // --- AR Anchoring ---
@@ -500,6 +558,23 @@ class TraceViewModel @Inject constructor(
             )
         }
         applyBitmapFilter(project)
+    }
+
+    fun setLineColor(color: LineColor) {
+        viewModelScope.launch { settings.setLineColor(color) }
+    }
+
+    /** Builds the filter picker's previews for the image being edited, once per image. */
+    fun loadFilterThumbs() {
+        val path = _uiState.value.activeImagePath ?: return
+        if (_filterThumbs.value?.path == path) return
+        thumbsJob?.cancel()
+        thumbsJob = viewModelScope.launch {
+            val source = imageStore.loadBitmap(path, THUMB_DIMENSION) ?: return@launch
+            _filterThumbs.value = withContext(Dispatchers.Default) {
+                FilterThumbs(path, source, ImageFilters.edges(source), ImageFilters.posterize(source))
+            }
+        }
     }
 
     fun toggleSteps() {
@@ -653,7 +728,7 @@ class TraceViewModel @Inject constructor(
         strobeJob = viewModelScope.launch {
             // Half-period toggles: full on/off cycle takes 1/hz seconds.
             while (true) {
-                val hz = _uiState.value.strobeHz.coerceIn(0.5f, 4f)
+                val hz = _uiState.value.strobeHz.coerceIn(MIN_STROBE_HZ, MAX_STROBE_HZ)
                 delay((500f / hz).toLong().coerceAtLeast(50L))
                 _uiState.update { it.copy(strobePhase = !it.strobePhase) }
             }
@@ -661,7 +736,7 @@ class TraceViewModel @Inject constructor(
     }
 
     fun setStrobeHz(hz: Float) {
-        _uiState.update { it.copy(strobeHz = hz.coerceIn(0.5f, 4f)) }
+        _uiState.update { it.copy(strobeHz = hz.coerceIn(MIN_STROBE_HZ, MAX_STROBE_HZ)) }
     }
 
     fun setTorch(on: Boolean) {
@@ -729,5 +804,9 @@ class TraceViewModel @Inject constructor(
         arController.stop()
         cameraManager.unbind()
         super.onCleared()
+    }
+
+    private companion object {
+        const val THUMB_DIMENSION = 160
     }
 }

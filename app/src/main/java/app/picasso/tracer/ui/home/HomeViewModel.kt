@@ -1,5 +1,6 @@
 package app.picasso.tracer.ui.home
 
+import kotlinx.coroutines.flow.Flow
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -61,9 +62,12 @@ class HomeViewModel @Inject constructor(
     private var pendingDelete: Project? = null
     private var pendingJob: Job? = null
 
-    val projects: StateFlow<List<Project>> = combine(repository.observeProjects(), hidden) { all, gone ->
+    /** Null until the database has answered, so Home doesn't lay itself out as empty first. */
+    val loadedProjects: StateFlow<List<Project>?> = combine<List<Project>, Set<Long>, List<Project>?>(repository.observeProjects(), hidden) { all, gone ->
         if (gone.isEmpty()) all else all.filterNot { it.id in gone }
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    private val projects: Flow<List<Project>> = loadedProjects.map { it.orEmpty() }
 
     private val _creating = MutableStateFlow(false)
     val creating: StateFlow<Boolean> = _creating.asStateFlow()

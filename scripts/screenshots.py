@@ -256,7 +256,8 @@ def main() -> None:
         wait_for("Training wheels")  # matches the section label case-insensitively
         screenshot("04-tools-guides")
 
-        tap("Outline")                # training wheels -> Outline level
+        tap("Training wheels")        # switch it on
+        tap("Outline")                # slide it to the Outline level
         wait_for("Just where the edges are.", timeout=10)
         screenshot("05-training", settle=2.0)  # outline filter needs a moment
 

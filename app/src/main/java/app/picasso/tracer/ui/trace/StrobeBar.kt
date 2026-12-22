@@ -14,6 +14,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import app.picasso.tracer.R
 
+/** Stays under three flashes a second, the accessibility limit for photosensitive people. */
+internal const val MAX_STROBE_HZ = 2.5f
+internal const val MIN_STROBE_HZ = 0.5f
+
 @Composable
 fun StrobeBar(
     enabled: Boolean,
@@ -42,7 +46,7 @@ fun StrobeBar(
             PicassoSlider(
                 value = hz,
                 onValueChange = onHz,
-                valueRange = 0.5f..4f,
+                valueRange = MIN_STROBE_HZ..MAX_STROBE_HZ,
                 bubbleLabel = { "%.1f Hz".format(it) },
                 modifier = Modifier.weight(1f),
             )

@@ -1,5 +1,11 @@
 package app.picasso.tracer.ui.trace
 
+import app.picasso.tracer.ui.common.labelRes
+import app.picasso.tracer.domain.model.LineColor
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.animation.core.animateFloatAsState
+import android.view.accessibility.AccessibilityManager
 import android.Manifest
 import android.app.Activity
 import android.content.Intent
@@ -103,7 +109,9 @@ import app.picasso.tracer.ui.theme.PicassoPaper
 import app.picasso.tracer.ui.theme.PicassoPaperMuted
 import java.io.File
 
-/** Drag-down distance on the open panel that collapses it. */
+/** How long the controls stay after locking or touching the screen before focus mode hides them. */
+private const val FOCUS_DELAY_MS = 3_000L
+
 @Composable
 fun TraceScreen(
     onBack: () -> Unit,
@@ -175,10 +183,38 @@ fun TraceScreen(
 
     val lifecycleOwner = LocalLifecycleOwner.current
     val cameraState by viewModel.cameraState.collectAsState()
+    val filterThumbs by viewModel.filterThumbs.collectAsState()
     val recordingElapsedSec by viewModel.recordingElapsedSec.collectAsState()
     val snackbar = remember { SnackbarHostState() }
     var showAudioDialog by remember { mutableStateOf(false) }
     val haptics = LocalHapticFeedback.current
+
+    var toolsOpen by remember { mutableStateOf(false) }
+    val dockOpacity = state.activeLayer?.opacity ?: state.opacity
+
+    // Focus mode: once the overlay is locked, the controls fade so only the drawing is left. Touching
+    // the screen or using a control brings them back. Never with TalkBack, which needs them present.
+    val touchExploration = remember {
+        context.getSystemService(AccessibilityManager::class.java)?.isTouchExplorationEnabled == true
+    }
+    var wakeTick by remember { mutableIntStateOf(0) }
+    var focused by remember { mutableStateOf(false) }
+    LaunchedEffect(
+        state.locked, wakeTick, toolsOpen, dockOpacity, state.torchOn, state.showTutorial,
+        cameraState.recording, state.placementTick,
+    ) {
+        focused = false
+        if (state.locked && !toolsOpen && !state.showTutorial && !touchExploration) {
+            delay(FOCUS_DELAY_MS)
+            focused = true
+        }
+    }
+    val chromeAlpha by animateFloatAsState(
+        targetValue = if (focused) 0f else 1f,
+        animationSpec = tween(if (focused) 600 else 150),
+        label = "chrome",
+    )
+    val chromeShown = chromeAlpha > 0.01f
 
     // Bumped whenever something finished successfully; drives the check-mark pulse over the camera.
     var successTick by remember { mutableIntStateOf(0) }
@@ -212,9 +248,18 @@ fun TraceScreen(
             }
             val result = snackbar.showSnackbar(
                 message = context.getString(noticeRes),
-                actionLabel = savedVideo?.let { context.getString(R.string.share) },
-                duration = if (savedVideo != null) SnackbarDuration.Long else SnackbarDuration.Short,
+                actionLabel = when {
+                    savedVideo != null -> context.getString(R.string.share)
+                    noticeRes == R.string.view_reset -> context.getString(R.string.undo)
+                    else -> null
+                },
+                duration = if (savedVideo != null || noticeRes == R.string.view_reset) {
+                    SnackbarDuration.Long
+                } else {
+                    SnackbarDuration.Short
+                },
             )
+            if (result == SnackbarResult.ActionPerformed && noticeRes == R.string.view_reset) viewModel.undoReset()
             if (result == SnackbarResult.ActionPerformed && savedVideo != null) {
                 if (!shareVideo(context, savedVideo)) {
                     snackbar.showSnackbar(context.getString(R.string.share_failed))
@@ -269,7 +314,11 @@ fun TraceScreen(
             val cameraShape = RoundedCornerShape(24.dp)
             val cameraCard: @Composable (Modifier) -> Unit = { cardModifier ->
                 Box(
-                    modifier = cardModifier.clip(cameraShape),
+                    modifier = cardModifier
+                        .clip(cameraShape)
+                        .pointerInput(state.locked) {
+                            if (state.locked) detectTapGestures { wakeTick++ }
+                        },
                 ) {
                     val coreCamera = state.overlayMode == OverlayMode.AR && state.arEngine == ArEngine.CORE
                     if (coreCamera) {
@@ -336,7 +385,11 @@ fun TraceScreen(
                         state.overlayStack().forEach { entry ->
                             key(entry.key) {
                                 if (entry.isActive) {
-                                    Crossfade(targetState = overlayContent to effectiveFilter, label = "overlay") { (content, filter) ->
+                                    Crossfade(
+                                        targetState = Triple(overlayContent, effectiveFilter, state.showsOutline),
+                                        label = "overlay",
+                                    ) { (content, filter, outline) ->
+                                        val lines = if (outline) state.lineColor else LineColor.DARK
                                         OverlayImage(
                                             content = content,
                                             transform = viewModel.effectiveTransform(state),
@@ -344,8 +397,8 @@ fun TraceScreen(
                                             locked = state.locked,
                                             animationKey = state.placementTick,
                                             // Light tuning applies on top of everything, including step layers.
-                                            colorFilter = remember(filter, state.brightness, state.contrast) {
-                                                GpuFilters.colorFilterFor(filter, state.brightness, state.contrast)
+                                            colorFilter = remember(filter, state.brightness, state.contrast, lines) {
+                                                GpuFilters.colorFilterFor(filter, state.brightness, state.contrast, lines)
                                             },
                                             onGesture = viewModel::onOverlayGesture,
                                         )
@@ -357,6 +410,7 @@ fun TraceScreen(
                                         transform = viewModel.effectiveTransform(state, entry.transform),
                                         brightness = state.brightness,
                                         contrast = state.contrast,
+                                        lineColor = state.lineColor,
                                         animationKey = state.placementTick,
                                     )
                                 }
@@ -375,14 +429,6 @@ fun TraceScreen(
                             columns = state.gridCols,
                         )
                     }
-
-                    // Figma viewfinder dressing: focus ring + marks over the camera area.
-                    FocusMarks(
-                        opacity = state.opacity,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(20.dp),
-                    )
 
                     if (state.loading || state.filterLoading || state.stepsLoading) {
                         CircularProgressIndicator(modifier = Modifier.align(Alignment.Center))
@@ -411,7 +457,7 @@ fun TraceScreen(
                         )
                     }
 
-                    FilledIconButton(
+                    if (chromeShown) FilledIconButton(
                         onClick = onBack,
                         colors = IconButtonDefaults.filledIconButtonColors(
                             containerColor = PicassoBlack.copy(alpha = 0.65f),
@@ -419,17 +465,20 @@ fun TraceScreen(
                         ),
                         modifier = Modifier
                             .align(Alignment.TopStart)
-                            .padding(8.dp),
+                            .padding(8.dp)
+                            .graphicsLayer { alpha = chromeAlpha },
                     ) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.back))
                     }
 
                     // Figma top readout: TRACE + active layer name or filter, mono, top-end over the camera.
-                    Column(
+                    // Hidden while recording: the REC pill needs the room on narrow phones.
+                    if (chromeShown && !cameraState.recording) Column(
                         horizontalAlignment = Alignment.End,
                         modifier = Modifier
                             .align(Alignment.TopEnd)
                             .padding(12.dp)
+                            .graphicsLayer { alpha = chromeAlpha }
                             .background(PicassoBlack.copy(alpha = 0.45f), CircleShape)
                             .padding(horizontal = 12.dp, vertical = 6.dp),
                     ) {
@@ -439,7 +488,7 @@ fun TraceScreen(
                             color = PicassoPaperMuted,
                         )
                         Text(
-                            state.activeLayer?.name ?: state.filter.name,
+                            state.activeLayer?.name ?: stringResource(state.filter.labelRes()),
                             style = MaterialTheme.typography.labelMedium,
                             color = PicassoPaper,
                         )
@@ -448,6 +497,7 @@ fun TraceScreen(
                     if (cameraState.recording) {
                         RecordingPill(
                             elapsedSec = recordingElapsedSec,
+                            speed = state.recordingSpeed,
                             onStop = {
                                 haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                                 viewModel.stopRecording()
@@ -458,12 +508,30 @@ fun TraceScreen(
                         )
                     }
 
-                    if (state.recordingProcessing) {
-                        ProcessingPill(
-                            modifier = Modifier
-                                .align(Alignment.BottomCenter)
-                                .padding(bottom = 8.dp),
-                        )
+                    // Everything that floats at the bottom shares one column, so nothing overlaps.
+                    if (!state.showTutorial) Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(horizontal = 12.dp, vertical = 12.dp),
+                    ) {
+                        if (state.recordingProcessing) ProcessingPill()
+                        AnimatedVisibility(visible = state.suggestLessHelp && state.canGraduate) {
+                            LessHelpCard(
+                                onLessHelp = viewModel::lessHelp,
+                                onDismiss = viewModel::dismissHelpSuggestion,
+                            )
+                        }
+                        state.stepIndex?.let { index ->
+                            StepsPill(
+                                steps = state.steps,
+                                stepIndex = index,
+                                onPrevious = viewModel::previousStep,
+                                onNext = viewModel::nextStep,
+                                onClose = viewModel::toggleSteps,
+                            )
+                        }
                     }
 
                     SnackbarHost(
@@ -476,10 +544,11 @@ fun TraceScreen(
                     SuccessPulse(trigger = successTick, modifier = Modifier.align(Alignment.Center))
                 }
             }
-            var toolsOpen by remember { mutableStateOf(false) }
             val controlsPanel: @Composable (Modifier) -> Unit = { panelModifier ->
+                Box(contentAlignment = Alignment.Center, modifier = panelModifier) {
                 TraceDock(
-                    opacity = state.activeLayer?.opacity ?: state.opacity,
+                    opacity = dockOpacity,
+                    recording = cameraState.recording,
                     locked = state.locked,
                     torchOn = state.torchOn,
                     onOpacity = { value ->
@@ -488,16 +557,33 @@ fun TraceScreen(
                         else viewModel.setOpacity(value)
                     },
                     onToggleLock = viewModel::toggleLock,
-                    onFlipH = viewModel::flipHorizontal,
-                    onFlipV = viewModel::flipVertical,
+                    onRecord = ::onRecordToggle,
                     onToggleTorch = { viewModel.setTorch(!state.torchOn) },
                     onResetView = viewModel::resetView,
                     onOpenTools = {
                         toolsOpen = true
                         viewModel.onTutorialExpand()
                     },
-                    modifier = panelModifier,
+                    // The dock keeps its space while hidden: resizing the camera would shift the overlay.
+                    modifier = Modifier.fillMaxWidth().graphicsLayer { alpha = chromeAlpha },
                 )
+                if (focused) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .matchParentSize()
+                            .pointerInput(Unit) { detectTapGestures { wakeTick++ } },
+                    ) {
+                        FocusUnlockButton(
+                            onUnlock = {
+                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                viewModel.toggleLock()
+                            },
+                            modifier = Modifier.graphicsLayer { alpha = 1f - chromeAlpha },
+                        )
+                    }
+                }
+                }
             }
             if (landscape) {
                 Row(
@@ -553,7 +639,15 @@ fun TraceScreen(
                                     onOpacity = viewModel::setLayerOpacity,
                                     onRename = viewModel::renameLayer,
                                 )
-                                FilterBar(selected = state.filter, onSelect = viewModel::setFilter)
+                                FlipBar(onFlipH = viewModel::flipHorizontal, onFlipV = viewModel::flipVertical)
+                                LaunchedEffect(state.activeImagePath) { viewModel.loadFilterThumbs() }
+                                FilterBar(
+                                    selected = state.filter,
+                                    thumbs = filterThumbs?.takeIf { it.path == state.activeImagePath },
+                                    lineColor = state.lineColor,
+                                    onSelect = viewModel::setFilter,
+                                    onLineColor = viewModel::setLineColor,
+                                )
                                 LightBar(
                                     expanded = state.lightExpanded,
                                     brightness = state.brightness,
@@ -577,18 +671,17 @@ fun TraceScreen(
                                 )
                                 TrainingWheelsBar(
                                     level = state.trainingLevel,
-                                    suggestLess = state.suggestLessHelp,
+                                    lineColor = state.lineColor,
                                     onSelect = viewModel::setTrainingLevel,
-                                    onLessHelp = viewModel::lessHelp,
-                                    onDismissSuggestion = viewModel::dismissHelpSuggestion,
+                                    onLineColor = viewModel::setLineColor,
                                 )
                                 StepsBar(
                                     active = state.stepIndex != null,
-                                    steps = state.steps,
-                                    stepIndex = state.stepIndex ?: 0,
-                                    onToggle = viewModel::toggleSteps,
-                                    onPrevious = viewModel::previousStep,
-                                    onNext = viewModel::nextStep,
+                                    onToggle = {
+                                        // Its controls live over the camera, so get out of the way.
+                                        if (state.stepIndex == null) toolsOpen = false
+                                        viewModel.toggleSteps()
+                                    },
                                 )
                     },
                     assist = {
@@ -623,12 +716,18 @@ fun TraceScreen(
                                 )
                                 BeforeAfterBar(
                                     saving = state.beforeAfterSaving,
-                                    onClick = viewModel::captureBeforeAfter,
+                                    onClick = {
+                                        toolsOpen = false
+                                        viewModel.captureBeforeAfter()
+                                    },
                                 )
                                 WallModeBar(onClick = viewModel::toggleWallMode)
                                 PicassoFilterChip(
                                     selected = false,
-                                    onClick = viewModel::saveImage,
+                                    onClick = {
+                                        toolsOpen = false
+                                        viewModel.saveImage()
+                                    },
                                     label = stringResource(R.string.save_image),
                                 )
                     },

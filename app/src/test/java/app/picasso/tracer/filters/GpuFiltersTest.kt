@@ -1,5 +1,6 @@
 package app.picasso.tracer.filters
 
+import app.picasso.tracer.domain.model.LineColor
 import app.picasso.tracer.domain.model.TraceFilter
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -52,5 +53,16 @@ class GpuFiltersTest {
         assertNotNull(GpuFilters.colorFilterFor(TraceFilter.HIGH_CONTRAST, 0f, 2f))
         // CPU filters have no GPU matrix, but light alone still applies.
         assertNotNull(GpuFilters.colorFilterFor(TraceFilter.EDGES, 0.5f, 1f))
+    }
+
+    @Test
+    fun `line color repaints pixels and keeps transparency`() {
+        assertNull(GpuFilters.lineMatrix(LineColor.DARK))
+        val matrix = GpuFilters.lineMatrix(LineColor.ORANGE)!!
+        assertEquals(233f, matrix[0, 4], 0.001f)
+        assertEquals(154f, matrix[1, 4], 0.001f)
+        assertEquals(82f, matrix[2, 4], 0.001f)
+        assertEquals(1f, matrix[3, 3], 0.001f)
+        assertNotNull(GpuFilters.colorFilterFor(TraceFilter.EDGES, lineColor = LineColor.WHITE))
     }
 }

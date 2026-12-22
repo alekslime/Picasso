@@ -1,5 +1,7 @@
 package app.picasso.tracer.ui.trace
 
+import app.picasso.tracer.domain.model.TraceFilter
+import app.picasso.tracer.domain.model.LineColor
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import app.picasso.tracer.domain.model.OverlayTransform
@@ -17,6 +19,7 @@ fun StackOverlay(
     transform: OverlayTransform,
     brightness: Float,
     contrast: Float,
+    lineColor: LineColor,
     animationKey: Int,
 ) {
     val content = if (entry.filter.needsBitmap()) {
@@ -32,8 +35,9 @@ fun StackOverlay(
         opacity = entry.opacity,
         locked = true,
         animationKey = animationKey,
-        colorFilter = remember(entry.filter, brightness, contrast) {
-            GpuFilters.colorFilterFor(entry.filter, brightness, contrast)
+        colorFilter = remember(entry.filter, brightness, contrast, lineColor) {
+            val lines = if (entry.filter == TraceFilter.EDGES) lineColor else LineColor.DARK
+            GpuFilters.colorFilterFor(entry.filter, brightness, contrast, lines)
         },
         onGesture = { _, _, _ -> },
     )
