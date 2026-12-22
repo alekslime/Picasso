@@ -16,3 +16,4 @@ generated_images/
 .tbh-generat*
 local.properties
 generated_images/
+__pycache__/
