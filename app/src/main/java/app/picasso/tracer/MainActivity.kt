@@ -47,6 +47,19 @@ class MainActivity : ComponentActivity() {
     // Widget deep link: opened project id, consumed once by the nav host.
     private var openProjectId by mutableStateOf(-1L)
 
+    private var darkBars = false
+
+    private fun applySystemBars(dark: Boolean) {
+        darkBars = dark
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { dark },
+            navigationBarStyle = SystemBarStyle.auto(
+                Color.argb(0xE6, 0xFF, 0xFF, 0xFF),
+                Color.argb(0x80, 0x1B, 0x1B, 0x1B),
+            ) { dark },
+        )
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         // Must run before super.onCreate: swaps the splash theme for the app theme.
         val splash = installSplashScreen()
@@ -59,7 +72,11 @@ class MainActivity : ComponentActivity() {
             provider.view.animate()
                 .alpha(0f)
                 .setDuration(220)
-                .withEndAction { provider.remove() }
+                .withEndAction {
+                    provider.remove()
+                    // Removing the splash resets the bar icons to the window theme's; put ours back.
+                    applySystemBars(darkBars)
+                }
                 .start()
         }
         super.onCreate(savedInstanceState)
@@ -76,16 +93,7 @@ class MainActivity : ComponentActivity() {
             // Bar icons follow the app's theme setting, not just the phone's: a Light app on a dark phone
             // would otherwise get light icons on Paper.
             DisposableEffect(darkTheme) {
-                enableEdgeToEdge(
-                    statusBarStyle = SystemBarStyle.auto(
-                        Color.TRANSPARENT,
-                        Color.TRANSPARENT,
-                    ) { darkTheme },
-                    navigationBarStyle = SystemBarStyle.auto(
-                        Color.argb(0xE6, 0xFF, 0xFF, 0xFF),
-                        Color.argb(0x80, 0x1B, 0x1B, 0x1B),
-                    ) { darkTheme },
-                )
+                applySystemBars(darkTheme)
                 onDispose { }
             }
             PicassoTheme(darkTheme = darkTheme) {
