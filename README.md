@@ -172,6 +172,13 @@ Both install side by side and keep separate projects and settings.
 ./scripts/build-apks.sh        # both editions, copied to build/apks/
 ```
 
+On-device smoke test, with an **emulator** running (Gradle uninstalls the app afterwards, which would
+delete the tracings on a real phone):
+
+```sh
+./gradlew connectedBaseDebugAndroidTest
+```
+
 The **pro** edition is a test/sideload build: package `app.picasso.tracer.pro`, Pro unlocked, no ads.
 It installs next to the base app. Google sign-in only works in it once an Android OAuth client for the
 `.pro` package ID and your signing key's SHA-1 exists in the same Google Cloud project.
