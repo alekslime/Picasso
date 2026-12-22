@@ -1,10 +1,11 @@
 # Picasso Privacy Policy
 
-**Effective date:** _fill in before publishing (e.g. 2026-12-01)_
+**Effective date:** 2026-12-22
 
 Picasso ("the app") is a camera tracing aid. This policy explains what the
-app does with your information. Short version: **your work never leaves
-your device.**
+app does with your information. Short version: **your tracings, photos and
+videos stay on your device unless you share them.** The free version also
+shows ads, which involve Google; see [Advertising](#advertising-free-version).
 
 ## Information the app accesses — and where it stays
 
@@ -50,8 +51,21 @@ under the [Google Play Terms](https://play.google.com/about/play-terms/).
 
 ## Information the app does NOT collect
 
-No analytics, no crash reports, no location, no contacts. The tracing core
-works fully offline and talks to no servers.
+Picasso itself has no analytics and does not collect your location or
+contacts. The tracing core works fully offline and talks to no servers.
+Google's ad SDK in the free version is the exception described above.
+
+## Crash reports
+
+If the app crashes, it saves the most recent error on your device: the time,
+app version, device model, Android version and technical details of the error.
+It is never sent automatically. You can share or clear it in Settings.
+
+## Backups and moving to a new phone
+
+Picasso opts out of Android's cloud backup, so your projects, images and
+settings are not copied to your Google account. On Android 12 and newer, they
+can still move when you transfer directly from an old phone to a new one.
 
 ## Data retention and deletion
 
@@ -62,7 +76,9 @@ to delete like any photo or video.
 
 ## Children
 
-The app collects no data from anyone, including children.
+Picasso is not directed at children, and Picasso itself collects no personal
+data from anyone. The free version shows ads through AdMob, which may collect
+the data described under Advertising.
 
 ## Changes
 
@@ -72,4 +88,6 @@ will change.
 
 ## Contact
 
-_Replace with your support email before publishing (required by Play)._
+Questions or requests: open an issue at
+[github.com/alekslime/Picasso/issues](https://github.com/alekslime/Picasso/issues).
+Issues are public, so please don't include personal information.
