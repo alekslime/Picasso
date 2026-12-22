@@ -70,7 +70,9 @@
     <string name="default_opacity">Overlay opacity</string>
     <string name="settings_about">Camera stays on this device. No photos are taken without you asking.</string>
     <string name="crash_report_available">A crash report from an earlier session is saved on this device.</string>
-    <string name="crash_report_share">Share crash log</string>
+    <string name="crash_report_view">View crash log</string>
+    <string name="crash_report_title">Crash log</string>
+    <string name="crash_report_check">This is everything that would be shared. Check it for anything private first.</string>
     <string name="crash_report_clear">Clear</string>
     <string name="account">Account</string>
     <string name="sign_in_google">Sign in with Google</string>

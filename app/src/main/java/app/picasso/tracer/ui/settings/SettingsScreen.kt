@@ -187,6 +187,7 @@ fun SettingsScreen(
             Spacer(Modifier.height(28.dp))
             // About card from the Figma Settings frame.
             val crashLogger = remember(context) { CrashLogger.forContext(context) }
+            var shownCrashReport by remember { mutableStateOf<String?>(null) }
             var hasCrashReport by remember { mutableStateOf(crashLogger.hasReport()) }
             Column(
                 modifier = Modifier
@@ -210,9 +211,9 @@ fun SettingsScreen(
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         TextButton(onClick = {
-                            crashLogger.readReport()?.let { CrashLogger.shareReport(context, it) }
+                            shownCrashReport = crashLogger.readReport()
                         }) {
-                            Text(stringResource(R.string.crash_report_share))
+                            Text(stringResource(R.string.crash_report_view))
                         }
                         TextButton(onClick = {
                             crashLogger.clear()
@@ -222,6 +223,16 @@ fun SettingsScreen(
                         }
                     }
                 }
+            }
+            shownCrashReport?.let { report ->
+                CrashReportDialog(
+                    report = report,
+                    onShare = {
+                        shownCrashReport = null
+                        CrashLogger.shareReport(context, report)
+                    },
+                    onDismiss = { shownCrashReport = null },
+                )
             }
             AdBanner(
                 visible = adsReady && !settings.proUnlocked,
@@ -251,6 +262,31 @@ fun SettingsScreen(
             },
         )
     }
+}
+
+/** Shows exactly what would be shared before anything leaves the app. */
+@Composable
+private fun CrashReportDialog(report: String, onShare: () -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.crash_report_title)) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                Text(
+                    stringResource(R.string.crash_report_check),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                Spacer(Modifier.height(12.dp))
+                Text(report, style = MaterialTheme.typography.labelSmall)
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onShare) { Text(stringResource(R.string.share)) }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
+        },
+    )
 }
 
 @Composable
