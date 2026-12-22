@@ -35,14 +35,20 @@ import app.picasso.tracer.filters.StepLayer
 import app.picasso.tracer.monetization.ProBilling
 import app.picasso.tracer.monetization.ProEvent
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -158,6 +164,31 @@ data class TraceUiState(
     }
 }
 
+/** The parts of [TraceUiState] that get stored; anything else changing must not touch auto-save. */
+private data class SavedFields(
+    val project: Project?,
+    val activeLayerId: Long?,
+    val transform: OverlayTransform,
+    val filter: TraceFilter,
+    val opacity: Float,
+    val gridVisible: Boolean,
+    val gridRows: Int,
+    val gridCols: Int,
+    val guideType: GuideType,
+)
+
+private fun TraceUiState.savedFields() = SavedFields(
+    project, activeLayerId, transform, filter, opacity, gridVisible, gridRows, gridCols, guideType,
+)
+
+/**
+ * States worth saving: one per settled change to a stored field. Compare flash and AR drift update
+ * the state many times a second, so without the filter the debounce would never fire.
+ */
+@OptIn(FlowPreview::class)
+internal fun Flow<TraceUiState>.autoSaves(quietMs: Long = 600): Flow<TraceUiState> =
+    distinctUntilChangedBy { it.savedFields() }.drop(1).debounce(quietMs)
+
 @HiltViewModel
 class TraceViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
@@ -177,6 +208,9 @@ class TraceViewModel @Inject constructor(
 
     private val _uiState = MutableStateFlow(TraceUiState())
     val uiState: StateFlow<TraceUiState> = _uiState.asStateFlow()
+
+    /** Outlives this ViewModel just long enough to finish the save made on the way out. */
+    private val exitSaveScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     private var filterJob: Job? = null
     private var strobeJob: Job? = null
@@ -316,20 +350,18 @@ class TraceViewModel @Inject constructor(
 
     // --- Persistence ---
 
-    // Persists overlay state 600ms after the last change. One-way: saving never
-    // writes back into _uiState, so this cannot loop.
-    @OptIn(kotlinx.coroutines.FlowPreview::class)
+    // Persists overlay state shortly after the last change that is actually stored. One-way:
+    // saving never writes back into _uiState, so this cannot loop.
     private fun startAutoSave() {
         viewModelScope.launch {
-            _uiState.drop(1).debounce(600).collect { state ->
-                persist(state)
-            }
+            _uiState.autoSaves().collect { state -> persist(state) }
         }
     }
 
     /** Immediate save for screen exit; the debounced saver covers everything else. */
     fun saveNow() {
-        viewModelScope.launch { persist(_uiState.value) }
+        // Leaving the screen cancels viewModelScope, which could drop this last write.
+        exitSaveScope.launch { persist(_uiState.value) }
     }
 
     private suspend fun persist(state: TraceUiState) {
