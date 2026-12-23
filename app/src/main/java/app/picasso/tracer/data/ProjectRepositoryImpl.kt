@@ -4,6 +4,7 @@ import app.picasso.tracer.data.local.LayerEntity
 import app.picasso.tracer.data.local.ProjectDao
 import app.picasso.tracer.data.local.ProjectEntity
 import app.picasso.tracer.domain.model.OverlayLayer
+import app.picasso.tracer.domain.model.CornerWarp
 import app.picasso.tracer.domain.model.OverlayTransform
 import app.picasso.tracer.domain.model.Project
 import app.picasso.tracer.domain.model.Tags
@@ -123,6 +124,7 @@ fun LayerEntity.toDomain(): OverlayLayer = OverlayLayer(
         rotationDeg = rotationDeg,
         flipH = flipH,
         flipV = flipV,
+        warp = CornerWarp.decode(cornerWarp),
     ),
     filter = runCatching { TraceFilter.valueOf(filter) }.getOrDefault(TraceFilter.ORIGINAL),
     visible = visible,
@@ -142,6 +144,7 @@ fun OverlayLayer.toEntity(): LayerEntity = LayerEntity(
     rotationDeg = transform.rotationDeg,
     flipH = transform.flipH,
     flipV = transform.flipV,
+    cornerWarp = transform.warp.encode(),
     filter = filter.name,
     visible = visible,
     sortOrder = sortOrder,
@@ -160,6 +163,7 @@ fun ProjectEntity.toDomain(): Project = Project(
         rotationDeg = rotationDeg,
         flipH = flipH,
         flipV = flipV,
+        warp = CornerWarp.decode(cornerWarp),
     ),
     opacity = opacity,
     filter = runCatching { TraceFilter.valueOf(filter) }.getOrDefault(TraceFilter.ORIGINAL),
@@ -184,6 +188,7 @@ fun Project.toEntity(updatedAt: Long): ProjectEntity = ProjectEntity(
     rotationDeg = transform.rotationDeg,
     flipH = transform.flipH,
     flipV = transform.flipV,
+    cornerWarp = transform.warp.encode(),
     opacity = opacity,
     filter = filter.name,
     gridVisible = gridVisible,

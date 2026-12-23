@@ -87,6 +87,8 @@ internal fun TraceOverlayStack(state: TraceUiState, viewModel: TraceViewModel) {
                                 GpuFilters.colorFilterFor(filter, state.brightness, state.contrast, lines)
                             },
                             onGesture = viewModel::onOverlayGesture,
+                            editingCorners = state.editingCorners,
+                            onCornerDrag = viewModel::moveCorner,
                         )
                     }
                 } else if (showOthers) {

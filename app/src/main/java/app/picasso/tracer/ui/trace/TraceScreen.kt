@@ -452,6 +452,13 @@ fun TraceScreen(
                                 onDismiss = viewModel::dismissHelpSuggestion,
                             )
                         }
+                        if (state.editingCorners) {
+                            CornersPill(
+                                canReset = !state.transform.warp.isNone,
+                                onReset = viewModel::resetCorners,
+                                onDone = viewModel::finishCornerEditing,
+                            )
+                        }
                         state.stepIndex?.let { index ->
                             StepsPill(
                                 steps = state.steps,

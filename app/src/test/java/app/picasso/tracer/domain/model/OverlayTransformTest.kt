@@ -86,4 +86,31 @@ class OverlayTransformTest {
         assertEquals(1f, result.scale, 0.001f)
         assertEquals(30f, result.rotationDeg, 0.001f)
     }
+
+    @Test
+    fun `local points map to screen like graphicsLayer`() {
+        val center = 50f
+        // Untransformed: a point stays put.
+        val (x0, y0) = OverlayTransform.initial().localToScreen(10f, 20f, center, center)
+        assertEquals(10f, x0, 0.001f)
+        assertEquals(20f, y0, 0.001f)
+        // Scale about the centre, then move.
+        val (x1, y1) = OverlayTransform(offsetX = 5f, scale = 2f).localToScreen(60f, 50f, center, center)
+        assertEquals(75f, x1, 0.001f)
+        assertEquals(50f, y1, 0.001f)
+        // A quarter turn clockwise takes a point right of the centre to below it.
+        val (x2, y2) = OverlayTransform(rotationDeg = 90f).localToScreen(60f, 50f, center, center)
+        assertEquals(50f, x2, 0.001f)
+        assertEquals(60f, y2, 0.001f)
+    }
+
+    @Test
+    fun `screen drags map back onto the untransformed overlay`() {
+        val t = OverlayTransform(offsetX = 12f, offsetY = -7f, scale = 1.5f, rotationDeg = 37f, flipH = true)
+        val (ax, ay) = t.localToScreen(30f, 40f, 50f, 50f)
+        val (bx, by) = t.localToScreen(34f, 37f, 50f, 50f)
+        val (dx, dy) = t.screenDeltaToLocal(bx - ax, by - ay)
+        assertEquals(4f, dx, 0.001f)
+        assertEquals(-3f, dy, 0.001f)
+    }
 }

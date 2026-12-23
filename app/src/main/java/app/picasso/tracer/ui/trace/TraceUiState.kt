@@ -31,6 +31,8 @@ data class TraceUiState(
     val placementTick: Int = 0,
     val opacity: Float = 0.5f,
     val locked: Boolean = false,
+    // Session-only: the corner handles for perspective correction are showing.
+    val editingCorners: Boolean = false,
     val filter: TraceFilter = TraceFilter.ORIGINAL,
     val filteredBitmap: Bitmap? = null,
     val filterLoading: Boolean = false,

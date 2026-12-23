@@ -39,4 +39,6 @@ data class LayerEntity(
     val filter: String = "ORIGINAL",
     val visible: Boolean = true,
     val sortOrder: Int = 0,
+    /** Perspective correction of this layer; see CornerWarp.encode. */
+    val cornerWarp: String = "",
 )

@@ -40,6 +40,13 @@ internal fun TraceToolsSheet(
                 onRename = viewModel::renameLayer,
             )
             FlipBar(onFlipH = viewModel::flipHorizontal, onFlipV = viewModel::flipVertical)
+            PerspectiveBar(
+                onFix = {
+                    // The handles live over the camera, so get out of the way.
+                    onClose()
+                    viewModel.startCornerEditing()
+                },
+            )
             LaunchedEffect(state.activeImagePath) { viewModel.loadFilterThumbs() }
             FilterBar(
                 selected = state.filter,

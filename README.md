@@ -67,6 +67,7 @@
 - Focus mode: lock the overlay and the controls fade away until you tap
 - A Tools sheet for everything else, in four short tabs
 - Works in landscape, with the dock beside the camera
+- Fix perspective: drag the four corners onto the paper when it sits at an angle
 
 <h3><img src="assets/readme/icon-look.svg" height="24" align="absmiddle" alt=""> Look</h3>
 

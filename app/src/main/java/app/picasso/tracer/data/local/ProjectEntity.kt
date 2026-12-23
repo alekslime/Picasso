@@ -26,4 +26,6 @@ data class ProjectEntity(
     val baseVisible: Boolean = true,
     /** Tags, one per line; see Tags.encode. */
     val tags: String = "",
+    /** Perspective correction of the base image; see CornerWarp.encode. */
+    val cornerWarp: String = "",
 )

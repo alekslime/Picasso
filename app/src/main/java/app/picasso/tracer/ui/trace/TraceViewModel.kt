@@ -18,6 +18,7 @@ import app.picasso.tracer.camera.OverlayMode
 import app.picasso.tracer.camera.RecordingExporter
 import app.picasso.tracer.camera.RecordingSpeed
 import app.picasso.tracer.data.ImageStore
+import app.picasso.tracer.domain.model.CornerWarp
 import app.picasso.tracer.domain.model.GuideType
 import app.picasso.tracer.domain.model.HelpLevel
 import app.picasso.tracer.domain.model.OverlayLayer
@@ -283,7 +284,8 @@ class TraceViewModel @Inject constructor(
 
     fun toggleLock() {
         _uiState.update { state ->
-            val next = state.copy(locked = !state.locked)
+            // Locking ends corner editing: the handles only make sense on a movable overlay.
+            val next = state.copy(locked = !state.locked, editingCorners = state.editingCorners && state.locked)
             if (next.showTutorial && next.tutorialStep == 1 && next.locked) {
                 next.copy(tutorialStep = 2)
             } else {
@@ -314,6 +316,36 @@ class TraceViewModel @Inject constructor(
     private fun completeTutorial() {
         _uiState.update { it.copy(showTutorial = false) }
         viewModelScope.launch { settings.setTutorialCompleted() }
+    }
+
+    // --- Perspective ---
+
+    /** Shows the corner handles; the overlay is unlocked so it can be bent. */
+    fun startCornerEditing() {
+        _uiState.update { it.copy(editingCorners = true, locked = false) }
+    }
+
+    fun finishCornerEditing() {
+        _uiState.update { it.copy(editingCorners = false) }
+    }
+
+    /** Moves one corner by ([dx], [dy]) fractions of the image box; only while editing. */
+    fun moveCorner(index: Int, dx: Float, dy: Float) {
+        _uiState.update {
+            if (!it.editingCorners) it
+            else it.copy(transform = it.transform.copy(warp = it.transform.warp.moved(index, dx, dy)))
+        }
+    }
+
+    /** Takes the warp away; the overlay springs back flat. */
+    fun resetCorners() {
+        _uiState.update {
+            if (it.transform.warp.isNone) it
+            else it.copy(
+                transform = it.transform.copy(warp = CornerWarp.NONE),
+                placementTick = it.placementTick + 1,
+            )
+        }
     }
 
     fun flipHorizontal() {

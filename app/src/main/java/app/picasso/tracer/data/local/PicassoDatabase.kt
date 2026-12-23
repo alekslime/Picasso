@@ -5,7 +5,7 @@ import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
-@Database(entities = [ProjectEntity::class, LayerEntity::class], version = 9, exportSchema = true)
+@Database(entities = [ProjectEntity::class, LayerEntity::class], version = 10, exportSchema = true)
 abstract class PicassoDatabase : RoomDatabase() {
     abstract fun projectDao(): ProjectDao
 
@@ -114,6 +114,21 @@ abstract class PicassoDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * Base images and layers can be warped to correct perspective; existing ones are not
+         * (an empty warp).
+         */
+        val MIGRATION_9_10_SQL = listOf(
+            "ALTER TABLE projects ADD COLUMN cornerWarp TEXT NOT NULL DEFAULT ''",
+            "ALTER TABLE layers ADD COLUMN cornerWarp TEXT NOT NULL DEFAULT ''",
+        )
+
+        val MIGRATION_9_10 = object : Migration(9, 10) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                MIGRATION_9_10_SQL.forEach { db.execSQL(it) }
+            }
+        }
+
         /** Every migration, in order; both database builders use this so none is forgotten. */
         val ALL_MIGRATIONS: Array<Migration> = arrayOf(
             MIGRATION_1_2,
@@ -124,6 +139,7 @@ abstract class PicassoDatabase : RoomDatabase() {
             MIGRATION_6_7,
             MIGRATION_7_8,
             MIGRATION_8_9,
+            MIGRATION_9_10,
         )
     }
 }

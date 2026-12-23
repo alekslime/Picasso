@@ -17,6 +17,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
+import app.picasso.tracer.domain.model.CornerWarp
+import androidx.compose.ui.unit.toSize
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Size
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -53,6 +62,10 @@ private class PlacementTracker(var last: OverlayTransform, var key: Int, var fro
  *
  * [animationKey] changes when the transform jumps (reset, flip); the overlay then springs from its
  * previous placement instead of snapping. Gestures and AR drift are never animated.
+ *
+ * The transform's corner warp bends the image to correct perspective. With [editingCorners], the
+ * overlay shows a handle on each corner instead of taking move/zoom/rotate gestures, and reports
+ * corner drags to [onCornerDrag] as fractions of the image box.
  */
 @Composable
 fun OverlayImage(
@@ -64,7 +77,18 @@ fun OverlayImage(
     animationKey: Int = 0,
     onGesture: (pan: Offset, zoom: Float, rotation: Float) -> Unit,
     modifier: Modifier = Modifier,
+    editingCorners: Boolean = false,
+    onCornerDrag: (index: Int, dx: Float, dy: Float) -> Unit = { _, _, _ -> },
 ) {
+    // The image's own size, to find where ContentScale.Fit draws it: known at once for a bitmap,
+    // once loaded for a file.
+    val imageSize = remember(content) {
+        mutableStateOf(
+            if (content is OverlayContent.Pixels) Size(content.bitmap.width.toFloat(), content.bitmap.height.toFloat())
+            else Size.Unspecified,
+        )
+    }
+    var boxSize by remember { mutableStateOf(Size.Unspecified) }
     val tracker = remember { PlacementTracker(transform, animationKey, transform) }
     val progress = remember { mutableFloatStateOf(1f) }
     if (tracker.key != animationKey) {
@@ -84,7 +108,7 @@ fun OverlayImage(
             if (!tracker.interrupted) progress.floatValue = 1f
         }
     }
-    val gestureModifier = if (locked) {
+    val gestureModifier = if (locked || editingCorners) {
         Modifier
     } else {
         Modifier.pointerInput(Unit) {
@@ -96,7 +120,7 @@ fun OverlayImage(
             }
         }
     }
-    Box(modifier = modifier.fillMaxSize()) {
+    Box(modifier = modifier.fillMaxSize().onSizeChanged { boxSize = it.toSize() }) {
         val drawModifier = modifier
             .fillMaxSize()
             .then(gestureModifier)
@@ -119,12 +143,26 @@ fun OverlayImage(
                 }
                 alpha = opacity.coerceIn(0f, 1f)
             }
+            .drawWithContent {
+                val p = progress.floatValue
+                val warp = if (p >= 1f) transform.warp else CornerWarp.lerp(tracker.from.warp, transform.warp, p)
+                val rect = if (warp.isNone) null else fittedRect(size, imageSize.value)
+                if (rect == null) {
+                    drawContent()
+                } else {
+                    drawContext.canvas.save()
+                    drawContext.canvas.nativeCanvas.concat(warpMatrix(rect, warp))
+                    drawContent()
+                    drawContext.canvas.restore()
+                }
+            }
         when (content) {
             is OverlayContent.FileImage -> AsyncImage(
                 model = content.file,
                 contentDescription = null,
                 contentScale = ContentScale.Fit,
                 colorFilter = colorFilter,
+                onSuccess = { imageSize.value = it.painter.intrinsicSize },
                 modifier = drawModifier,
             )
             is OverlayContent.Pixels -> Image(
@@ -135,7 +173,11 @@ fun OverlayImage(
                 modifier = drawModifier,
             )
         }
-        if (!locked) {
+        if (editingCorners) {
+            fittedRect(boxSize, imageSize.value)?.let { rect ->
+                CornerHandles(transform = transform, rect = rect, box = boxSize, onCornerDrag = onCornerDrag)
+            }
+        } else if (!locked) {
             Icon(
                 Icons.Default.OpenInFull,
                 contentDescription = stringResource(R.string.overlay_unlocked_hint),

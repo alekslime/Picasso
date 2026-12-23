@@ -57,6 +57,7 @@ class MigrationTest {
         assertEquals("GRID", project.guideType)
         assertTrue(project.baseVisible)
         assertEquals("", project.tags)
+        assertTrue(project.cornerWarp.isEmpty())
     }
 
     @Test

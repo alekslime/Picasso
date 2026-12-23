@@ -99,6 +99,14 @@
     <string name="unlock_overlay">Unlock overlay</string>
     <string name="flip_horizontal">Flip horizontal</string>
     <string name="flip_vertical">Flip vertical</string>
+    <string name="perspective_fix">Fix perspective</string>
+    <string name="perspective_hint">Drag the corners onto the paper\'s corners</string>
+    <string name="perspective_reset">Reset corners</string>
+    <string name="perspective_done">Done</string>
+    <string name="perspective_corner_top_left">Top-left corner</string>
+    <string name="perspective_corner_top_right">Top-right corner</string>
+    <string name="perspective_corner_bottom_right">Bottom-right corner</string>
+    <string name="perspective_corner_bottom_left">Bottom-left corner</string>
     <string name="toggle_flashlight">Flashlight</string>
     <string name="filters">Filters</string>
     <string name="grid">Grid</string>
