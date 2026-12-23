@@ -1,10 +1,7 @@
 package app.picasso.tracer.ui.trace
 
-import kotlinx.coroutines.withContext
-import app.picasso.tracer.filters.ImageFilters
 import app.picasso.tracer.domain.model.LineColor
 import android.app.Activity
-import android.graphics.Bitmap
 import android.graphics.SurfaceTexture
 import android.net.Uri
 import androidx.compose.ui.geometry.Offset
@@ -13,10 +10,8 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.picasso.tracer.R
-import app.picasso.tracer.camera.AnchorDrift
 import app.picasso.tracer.camera.ArCoreAnchorSource
 import app.picasso.tracer.camera.ArEngine
-import app.picasso.tracer.camera.ArStatus
 import app.picasso.tracer.camera.CameraManager
 import app.picasso.tracer.camera.MotionTracker
 import app.picasso.tracer.camera.OverlayMode
@@ -27,191 +22,31 @@ import app.picasso.tracer.domain.model.GuideType
 import app.picasso.tracer.domain.model.HelpLevel
 import app.picasso.tracer.domain.model.OverlayLayer
 import app.picasso.tracer.domain.model.OverlayTransform
-import app.picasso.tracer.domain.model.Project
 import app.picasso.tracer.domain.model.TraceFilter
 import app.picasso.tracer.domain.repository.ProjectRepository
 import app.picasso.tracer.domain.repository.SettingsRepository
 import app.picasso.tracer.filters.FilterProcessor
 import app.picasso.tracer.filters.GpuFilters
 import app.picasso.tracer.filters.StepGenerator
-import app.picasso.tracer.filters.StepLayer
 import app.picasso.tracer.monetization.ProBilling
 import app.picasso.tracer.monetization.ProEvent
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.distinctUntilChangedBy
-import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
-
-data class TraceUiState(
-    val project: Project? = null,
-    val loading: Boolean = true,
-    val errorRes: Int? = null,
-    val transform: OverlayTransform = OverlayTransform.initial(),
-    /** Bumped when the transform jumps (reset, flip) so the overlay can animate it instead of snapping. */
-    val placementTick: Int = 0,
-    val opacity: Float = 0.5f,
-    val locked: Boolean = false,
-    val filter: TraceFilter = TraceFilter.ORIGINAL,
-    val filteredBitmap: Bitmap? = null,
-    val filterLoading: Boolean = false,
-    val gridVisible: Boolean = false,
-    val gridRows: Int = 3,
-    val gridCols: Int = 3,
-    val guideType: GuideType = GuideType.GRID,
-    val strobeOn: Boolean = false,
-    val strobeHz: Float = 1f,
-    val strobePhase: Boolean = true,
-    val steps: List<StepLayer> = emptyList(),
-    val stepIndex: Int? = null,
-    val stepsLoading: Boolean = false,
-    // Session-only: brightness/contrast compensate for ambient light, which changes
-    // every session, so they are deliberately not persisted with the project.
-    val brightness: Float = 0f,
-    val contrast: Float = 1f,
-    val lightExpanded: Boolean = false,
-    val noticeRes: Int? = null,
-    // AR anchor mode is session-only (reference pose dies with the session).
-    val overlayMode: OverlayMode = OverlayMode.CLASSIC,
-    val anchorDrift: AnchorDrift = AnchorDrift(),
-    val arEngine: ArEngine = ArEngine.OFF,
-    val arStatus: ArStatus = ArStatus.Idle,
-    val arPreviewSize: Pair<Int, Int>? = null,
-    val arInstallNudged: Boolean = false,
-    val torchOn: Boolean = false,
-    val proUnlocked: Boolean = false,
-    // Timelapse is session-only; frames land in Pictures/Picasso.
-    val timelapseActive: Boolean = false,
-    val timelapseIntervalSec: Int = 10,
-    val timelapseCount: Int = 0,
-    // Speed new video recordings are saved at (remembered in settings); processing is true while
-    // a finished recording is still being sped up and filed.
-    val recordingSpeed: RecordingSpeed = RecordingSpeed.DEFAULT,
-    val recordingProcessing: Boolean = false,
-    // Where the last finished recording was saved, so its "saved" snackbar can offer Share.
-    val savedVideo: Uri? = null,
-    val beforeAfterSaving: Boolean = false,
-    val stillSaving: Boolean = false,
-    val wallMode: Boolean = false,
-    val showTutorial: Boolean = false,
-    val tutorialStep: Int = 0,
-    // Extra reference images on this project. Session-only selection: null = base image.
-    val layers: List<OverlayLayer> = emptyList(),
-    val activeLayerId: Long? = null,
-    val layerBusy: Boolean = false,
-    // Processed bitmaps for stacked images other than the active one, by stack key.
-    val stackBitmaps: Map<Long, StackBitmap> = emptyMap(),
-    // Training wheels: null = off. The level is remembered across sessions in settings.
-    val trainingLevel: HelpLevel? = null,
-    // Set after a finished tracing is saved: offers to take one level of help away.
-    val suggestLessHelp: Boolean = false,
-    // Colour of outline drawings (remembered in settings).
-    val lineColor: LineColor = LineColor.DARK,
-) {
-    /** True when the image on screen is a line drawing, which [lineColor] applies to. */
-    val showsOutline: Boolean
-        get() {
-            val step = if (trainingLevel != null) trainingLevel.stepLayerIndex else stepIndex
-            return when {
-                step != null -> step in StepGenerator.OUTLINE_LAYERS
-                trainingLevel != null -> false
-                else -> filter == TraceFilter.EDGES
-            }
-        }
-
-    /** True when training wheels are on and there is still help left to remove. */
-    val canGraduate: Boolean
-        get() = trainingLevel?.canGraduate == true
-
-    /** The image the overlay, filters, steps and wall mode currently use. */
-    val activeImagePath: String?
-        get() = layers.firstOrNull { it.id == activeLayerId }?.imagePath ?: project?.imagePath
-
-    /** The layer on screen, or null when the base image is active. */
-    val activeLayer: OverlayLayer?
-        get() = layers.firstOrNull { it.id == activeLayerId }
-
-    /**
-     * Copies the on-screen placement and filter back into whichever image owns them (the base
-     * project, or the active layer), so they survive switching to another image.
-     */
-    fun withActiveSettingsStored(): TraceUiState {
-        val layer = activeLayer
-        return if (layer == null) {
-            copy(project = project?.copy(transform = transform, filter = filter))
-        } else {
-            copy(
-                layers = layers.map {
-                    if (it.id == layer.id) it.copy(transform = transform, filter = filter) else it
-                },
-            )
-        }
-    }
-
-    /**
-     * Shows [layerId]'s image (null = the base image): loads that image's own placement and
-     * filter onto the screen. The overlay springs from the old placement to the new one.
-     */
-    fun withActiveImage(layerId: Long?): TraceUiState {
-        val layer = layers.firstOrNull { it.id == layerId }
-        return copy(
-            activeLayerId = layer?.id,
-            transform = layer?.transform ?: project?.transform ?: transform,
-            filter = layer?.filter ?: project?.filter ?: filter,
-            placementTick = placementTick + 1,
-        )
-    }
-}
-
-/** The parts of [TraceUiState] that get stored; anything else changing must not touch auto-save. */
-private data class SavedFields(
-    val project: Project?,
-    val activeLayerId: Long?,
-    val transform: OverlayTransform,
-    val filter: TraceFilter,
-    val opacity: Float,
-    val gridVisible: Boolean,
-    val gridRows: Int,
-    val gridCols: Int,
-    val guideType: GuideType,
-)
-
-private fun TraceUiState.savedFields() = SavedFields(
-    project, activeLayerId, transform, filter, opacity, gridVisible, gridRows, gridCols, guideType,
-)
-
-/**
- * States worth saving: one per settled change to a stored field. Compare flash and AR drift update
- * the state many times a second, so without the filter the debounce would never fire.
- */
-@OptIn(FlowPreview::class)
-internal fun Flow<TraceUiState>.autoSaves(quietMs: Long = 600): Flow<TraceUiState> =
-    distinctUntilChangedBy { it.savedFields() }.drop(1).debounce(quietMs)
-
-/** Small previews of one image for the filter picker; the GPU filters reuse [source]. */
-data class FilterThumbs(
-    val path: String,
-    val source: Bitmap,
-    val edges: Bitmap,
-    val posterized: Bitmap,
-)
 
 /** What a reset replaced, so it can be undone. */
 private data class ResetSnapshot(val layerId: Long?, val transform: OverlayTransform, val opacity: Float)
@@ -239,14 +74,8 @@ class TraceViewModel @Inject constructor(
     /** Outlives this ViewModel just long enough to finish the save made on the way out. */
     private val exitSaveScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
-    private val _filterThumbs = MutableStateFlow<FilterThumbs?>(null)
-    val filterThumbs: StateFlow<FilterThumbs?> = _filterThumbs.asStateFlow()
-
     private var beforeReset: ResetSnapshot? = null
-    private var thumbsJob: Job? = null
-    private var filterJob: Job? = null
     private var strobeJob: Job? = null
-    private var stepsJob: Job? = null
 
     private val arController = ArAnchorController(
         scope = viewModelScope,
@@ -266,6 +95,17 @@ class TraceViewModel @Inject constructor(
         settings = settings,
         recordingExporter = recordingExporter,
     )
+
+    private val reference = ReferenceController(
+        scope = viewModelScope,
+        uiState = _uiState,
+        imageStore = imageStore,
+        filters = filters,
+        stepGenerator = stepGenerator,
+        settings = settings,
+    )
+
+    val filterThumbs: StateFlow<FilterThumbs?> = reference.filterThumbs
 
     private val layerController = LayerController(
         projectId = projectId,
@@ -304,9 +144,9 @@ class TraceViewModel @Inject constructor(
                 if (!settings.settings.first().tutorialCompleted) {
                     _uiState.update { it.copy(showTutorial = true, tutorialStep = 0) }
                 }
-                if (project.filter.needsBitmap()) applyBitmapFilter(project)
+                if (project.filter.needsBitmap()) reference.applyBitmapFilter(project)
                 layerController.refreshStackBitmaps()
-                settings.settings.first().trainingLevel?.let { applyTrainingLevel(it, persist = false) }
+                settings.settings.first().trainingLevel?.let { reference.applyTrainingLevel(it, persist = false) }
             }
         }
         startAutoSave()
@@ -360,8 +200,7 @@ class TraceViewModel @Inject constructor(
      * so both are dropped and rebuilt lazily for the new one.
      */
     private fun showImage(layerId: Long?, storeLeaving: Boolean = true) {
-        filterJob?.cancel()
-        stepsJob?.cancel()
+        reference.cancelForImageSwitch()
         val leaving = _uiState.value
         _uiState.update {
             val next = (if (storeLeaving) it.withActiveSettingsStored() else it).withActiveImage(layerId)
@@ -379,9 +218,9 @@ class TraceViewModel @Inject constructor(
         val state = _uiState.value
         val project = state.project ?: return
         if (state.trainingLevel != null) {
-            if (state.trainingLevel.stepLayerIndex != null) ensureSteps()
+            if (state.trainingLevel.stepLayerIndex != null) reference.ensureSteps()
         } else if (state.filter.needsBitmap()) {
-            applyBitmapFilter(project)
+            reference.applyBitmapFilter(project)
         }
     }
 
@@ -538,165 +377,23 @@ class TraceViewModel @Inject constructor(
 
     // --- Filters, Steps & Training Wheels ---
 
-    fun setFilter(filter: TraceFilter) {
-        val project = _uiState.value.project ?: return
-        filterJob?.cancel()
-        // Filters, step layers and training wheels are mutually exclusive views of the reference.
-        if (!filter.needsBitmap()) {
-            _uiState.update {
-                it.copy(
-                    filter = filter, filteredBitmap = null, filterLoading = false,
-                    stepIndex = null, trainingLevel = null, suggestLessHelp = false,
-                )
-            }
-            return
-        }
-        _uiState.update {
-            it.copy(
-                filter = filter, filterLoading = true, stepIndex = null,
-                trainingLevel = null, suggestLessHelp = false,
-            )
-        }
-        applyBitmapFilter(project)
-    }
+    fun setFilter(filter: TraceFilter) = reference.setFilter(filter)
 
-    fun setLineColor(color: LineColor) {
-        viewModelScope.launch { settings.setLineColor(color) }
-    }
+    fun setLineColor(color: LineColor) = reference.setLineColor(color)
 
-    /** Builds the filter picker's previews for the image being edited, once per image. */
-    fun loadFilterThumbs() {
-        val path = _uiState.value.activeImagePath ?: return
-        if (_filterThumbs.value?.path == path) return
-        thumbsJob?.cancel()
-        thumbsJob = viewModelScope.launch {
-            val source = imageStore.loadBitmap(path, THUMB_DIMENSION) ?: return@launch
-            _filterThumbs.value = withContext(Dispatchers.Default) {
-                FilterThumbs(path, source, ImageFilters.edges(source), ImageFilters.posterize(source))
-            }
-        }
-    }
+    fun loadFilterThumbs() = reference.loadFilterThumbs()
 
-    fun toggleSteps() {
-        val state = _uiState.value
-        val project = state.project ?: return
-        if (state.trainingLevel != null) {
-            _uiState.update { it.copy(trainingLevel = null, suggestLessHelp = false) }
-        }
-        if (state.stepIndex != null) {
-            stepsJob?.cancel()
-            _uiState.update { it.copy(stepIndex = null, stepsLoading = false) }
-            return
-        }
-        if (state.steps.isNotEmpty()) {
-            _uiState.update { it.copy(stepIndex = 0) }
-            return
-        }
-        stepsJob?.cancel()
-        _uiState.update { it.copy(stepsLoading = true) }
-        stepsJob = viewModelScope.launch {
-            try {
-                val path = state.activeImagePath ?: project.imagePath
-                val source = imageStore.loadBitmap(path)
-                    ?: throw IllegalStateException("Missing image")
-                val steps = stepGenerator.buildSteps(path, source)
-                _uiState.update {
-                    // Drop the result if the user switched images while it was building.
-                    if (it.activeImagePath == path) it.copy(steps = steps, stepIndex = 0, stepsLoading = false)
-                    else it
-                }
-            } catch (_: Exception) {
-                _uiState.update { it.copy(stepsLoading = false) }
-            }
-        }
-    }
+    fun toggleSteps() = reference.toggleSteps()
 
-    /**
-     * Turns training wheels on at [level], or off with null. The processed reference layers
-     * are built once and shared with the step-by-step feature.
-     */
-    fun setTrainingLevel(level: HelpLevel?) = applyTrainingLevel(level, persist = true)
+    fun setTrainingLevel(level: HelpLevel?) = reference.applyTrainingLevel(level, persist = true)
 
-    private fun applyTrainingLevel(level: HelpLevel?, persist: Boolean) {
-        stepsJob?.cancel()
-        filterJob?.cancel()
-        _uiState.update {
-            it.copy(
-                trainingLevel = level,
-                stepIndex = null,
-                stepsLoading = false,
-                filterLoading = false,
-                suggestLessHelp = false,
-            )
-        }
-        if (persist) viewModelScope.launch { settings.setTrainingLevel(level) }
-        if (level?.stepLayerIndex != null) ensureSteps()
-    }
+    fun lessHelp() = reference.lessHelp()
 
-    /** Takes one level of help away; used by the "ready for less help?" suggestion. */
-    fun lessHelp() {
-        val level = _uiState.value.trainingLevel ?: return
-        setTrainingLevel(level.lessHelp())
-    }
+    fun dismissHelpSuggestion() = reference.dismissHelpSuggestion()
 
-    fun dismissHelpSuggestion() {
-        _uiState.update { it.copy(suggestLessHelp = false) }
-    }
+    fun nextStep() = reference.nextStep()
 
-    /** Builds the step layers for the active image without switching to the step view. */
-    private fun ensureSteps() {
-        val state = _uiState.value
-        val project = state.project ?: return
-        if (state.steps.isNotEmpty() || state.stepsLoading) return
-        _uiState.update { it.copy(stepsLoading = true) }
-        stepsJob = viewModelScope.launch {
-            try {
-                val path = state.activeImagePath ?: project.imagePath
-                val source = imageStore.loadBitmap(path)
-                    ?: throw IllegalStateException("Missing image")
-                val steps = stepGenerator.buildSteps(path, source)
-                _uiState.update {
-                    if (it.activeImagePath == path) it.copy(steps = steps, stepsLoading = false) else it
-                }
-            } catch (_: Exception) {
-                _uiState.update { it.copy(stepsLoading = false) }
-            }
-        }
-    }
-
-    fun nextStep() {
-        _uiState.update { state ->
-            val index = state.stepIndex ?: return@update state
-            state.copy(stepIndex = (index + 1).coerceAtMost(state.steps.lastIndex))
-        }
-    }
-
-    fun previousStep() {
-        _uiState.update { state ->
-            val index = state.stepIndex ?: return@update state
-            state.copy(stepIndex = (index - 1).coerceAtLeast(0))
-        }
-    }
-
-    private fun applyBitmapFilter(project: Project) {
-        filterJob?.cancel()
-        filterJob = viewModelScope.launch {
-            val filter = _uiState.value.filter
-            val path = _uiState.value.activeImagePath ?: project.imagePath
-            try {
-                val source = imageStore.loadBitmap(path)
-                    ?: throw IllegalStateException("Missing image")
-                val bitmap = filters.filtered(path, source, filter)
-                _uiState.update {
-                    if (it.filter == filter && it.activeImagePath == path) {
-                        it.copy(filteredBitmap = bitmap, filterLoading = false)
-                    } else it
-                }
-            } catch (_: Exception) {
-                _uiState.update { it.copy(filterLoading = false) }
-            }
-        }
-    }
+    fun previousStep() = reference.previousStep()
 
     // --- Guides, Strobe, Torch, Light ---
 
@@ -804,9 +501,5 @@ class TraceViewModel @Inject constructor(
         arController.stop()
         cameraManager.unbind()
         super.onCleared()
-    }
-
-    private companion object {
-        const val THUMB_DIMENSION = 160
     }
 }
