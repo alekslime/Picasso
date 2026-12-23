@@ -130,6 +130,58 @@ class ImageStore @Inject constructor(
             BitmapFactory.decodeFile(path, opts)
         }
 
+    /**
+     * Decodes a camera capture, downsampled so the longest side is under twice [maxDimension],
+     * and turned upright from its EXIF orientation. Captures can be 50+ MP, so they are never
+     * decoded full-size.
+     */
+    suspend fun loadCapture(file: File, maxDimension: Int): Bitmap? = withContext(Dispatchers.IO) {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(file.absolutePath, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@withContext null
+        val longest = max(bounds.outWidth, bounds.outHeight).toFloat()
+        var sample = 1
+        while (longest / (sample * 2) >= maxDimension) sample *= 2
+        val opts = BitmapFactory.Options().apply { inSampleSize = sample }
+        val decoded = BitmapFactory.decodeFile(file.absolutePath, opts) ?: return@withContext null
+        val orientation = runCatching {
+            ExifInterface(file).getAttributeInt(
+                ExifInterface.TAG_ORIENTATION,
+                ExifInterface.ORIENTATION_NORMAL,
+            )
+        }.getOrDefault(ExifInterface.ORIENTATION_NORMAL)
+        val upright = applyExifOrientation(decoded, orientation)
+        if (upright !== decoded) decoded.recycle()
+        upright
+    }
+
+    /**
+     * Copies an already-encoded JPEG into Pictures/Picasso as is: no decode, full quality, and
+     * its EXIF (orientation included) is kept for the gallery to honour.
+     */
+    suspend fun saveFileToGallery(file: File, displayName: String): Boolean = withContext(Dispatchers.IO) {
+        val resolver = context.contentResolver
+        val values = android.content.ContentValues().apply {
+            put(android.provider.MediaStore.Images.Media.DISPLAY_NAME, displayName)
+            put(android.provider.MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+                put(android.provider.MediaStore.Images.Media.RELATIVE_PATH, "Pictures/Picasso")
+            }
+        }
+        val uri = runCatching {
+            resolver.insert(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+        }.getOrNull() ?: return@withContext false
+        val copied = runCatching {
+            resolver.openOutputStream(uri)?.use { out ->
+                file.inputStream().use { it.copyTo(out) }
+                true
+            } ?: false
+        }.getOrDefault(false)
+        // A failed copy must not leave an empty, broken entry in the gallery.
+        if (!copied) runCatching { resolver.delete(uri, null, null) }
+        copied
+    }
+
     /** Saves a composed bitmap to Pictures/Picasso in the gallery. */
     suspend fun saveToGallery(bitmap: Bitmap, displayName: String): Boolean = withContext(Dispatchers.IO) {
         runCatching {

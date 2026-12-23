@@ -1,6 +1,5 @@
 package app.picasso.tracer.ui.trace
 
-import android.graphics.BitmapFactory
 import app.picasso.tracer.R
 import app.picasso.tracer.camera.ArCoreAnchorSource
 import app.picasso.tracer.camera.ArEngine
@@ -11,6 +10,7 @@ import app.picasso.tracer.data.ImageStore
 import app.picasso.tracer.domain.repository.SettingsRepository
 import app.picasso.tracer.filters.BeforeAfter
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -20,6 +20,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
 import java.io.File
 import kotlin.coroutines.resume
 
@@ -75,10 +76,20 @@ internal class CaptureController(
                     val saved = runCatching {
                         val before = imageStore.loadBitmap(beforePath, BeforeAfter.PANEL_HEIGHT)
                             ?: error("Missing reference")
-                        val after = BitmapFactory.decodeFile(file.absolutePath)
-                            ?: error("Missing capture")
-                        val composed = BeforeAfter.sideBySide(before, after)
+                        val after = imageStore.loadCapture(file, BeforeAfter.PANEL_HEIGHT)
+                        if (after == null) {
+                            before.recycle()
+                            error("Missing capture")
+                        }
+                        // Composing allocates and scales several bitmaps: keep it off the main thread.
+                        val composed = withContext(Dispatchers.Default) {
+                            BeforeAfter.sideBySide(before, after).also {
+                                before.recycle()
+                                after.recycle()
+                            }
+                        }
                         imageStore.saveToGallery(composed, "before-after-${System.currentTimeMillis()}.jpg")
+                            .also { composed.recycle() }
                     }.getOrDefault(false)
                     runCatching { file.delete() }
                     uiState.update {
@@ -104,9 +115,7 @@ internal class CaptureController(
             onResult = { file ->
                 scope.launch {
                     val saved = runCatching {
-                        val bitmap = BitmapFactory.decodeFile(file.absolutePath)
-                            ?: error("Missing capture")
-                        imageStore.saveToGallery(bitmap, "still-${System.currentTimeMillis()}.jpg")
+                        imageStore.saveFileToGallery(file, "still-${System.currentTimeMillis()}.jpg")
                     }.getOrDefault(false)
                     runCatching { file.delete() }
                     uiState.update {
@@ -235,11 +244,9 @@ internal class CaptureController(
             return
         }
         val ok = runCatching {
-            val bitmap = BitmapFactory.decodeFile(file.absolutePath)
-                ?: error("Missing frame")
-            imageStore.saveToGallery(bitmap, "timelapse-${System.currentTimeMillis()}.jpg")
+            imageStore.saveFileToGallery(file, "timelapse-${System.currentTimeMillis()}.jpg")
         }.getOrDefault(false)
-        runCatching { file.delete() }
+        withContext(Dispatchers.IO) { runCatching { file.delete() } }
         if (ok) uiState.update { it.copy(timelapseCount = it.timelapseCount + 1) }
         else uiState.update { it.copy(noticeRes = R.string.recording_failed) }
     }

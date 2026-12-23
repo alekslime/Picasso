@@ -52,5 +52,8 @@ object BeforeAfter {
         val cropped = Bitmap.createBitmap(source, crop.left, crop.top, crop.width, crop.height)
         val scaled = Bitmap.createScaledBitmap(cropped, PANEL_WIDTH, PANEL_HEIGHT, true)
         canvas.drawBitmap(scaled, left.toFloat(), 0f, null)
+        // Free the intermediates now; createBitmap may hand back its input, which the caller owns.
+        if (scaled !== cropped && scaled !== source) scaled.recycle()
+        if (cropped !== source) cropped.recycle()
     }
 }
