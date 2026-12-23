@@ -43,8 +43,8 @@ sealed interface ProEvent {
  * res/values/monetization.xml and must exist in Play Console before it can
  * sell; every call degrades to [ProEvent.Unavailable] without Play Store.
  *
- * Public surface never exposes Billing types so Hilt's processors never read
- * their newer Kotlin metadata — everything Billing stays in method bodies.
+ * Public surface never exposes Billing types, so callers and tests don't depend on the Billing
+ * library; everything Billing stays in method bodies.
  */
 @Singleton
 class ProBilling @Inject constructor(
