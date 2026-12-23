@@ -12,6 +12,17 @@ val releaseAdmobAppId = releaseValue("PICASSO_ADMOB_APP_ID")
 val releaseAdmobBannerId = releaseValue("PICASSO_ADMOB_BANNER_ID")
 val releaseWebClientId = releaseValue("PICASSO_GOOGLE_WEB_CLIENT_ID")
 
+/**
+ * Version from a release tag like v1.2.3 (PICASSO_VERSION, which release.yml sets from the tag):
+ * versionName 1.2.3, versionCode 10203, so every tagged release counts up for Play. Untagged
+ * builds stay at 1.0.0 / 1.
+ */
+val releaseVersion = releaseValue("PICASSO_VERSION")?.removePrefix("v")
+val releaseVersionParts = releaseVersion?.let {
+    Regex("""(\d+)\.(\d+)\.(\d+)""").matchEntire(it)?.destructured?.toList()?.map(String::toInt)
+        ?: throw GradleException("PICASSO_VERSION must look like v1.2.3, got $it")
+}
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
@@ -29,8 +40,11 @@ android {
         applicationId = "app.picasso.tracer"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = releaseVersionParts?.let { (major, minor, patch) ->
+            require(minor < 100 && patch < 100) { "Minor and patch must stay under 100 for versionCode" }
+            major * 10_000 + minor * 100 + patch
+        } ?: 1
+        versionName = releaseVersion ?: "1.0.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -107,6 +121,11 @@ android {
         compose = true
         buildConfig = true
     }
+}
+
+// Room writes each database version's schema here; keep them in git so migrations can be checked.
+ksp {
+    arg("room.schemaLocation", "$projectDir/schemas")
 }
 
 dependencies {
