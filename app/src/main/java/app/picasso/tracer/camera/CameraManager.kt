@@ -1,7 +1,9 @@
 package app.picasso.tracer.camera
 
+import android.Manifest
 import android.content.ContentValues
 import android.content.Context
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
@@ -119,7 +121,16 @@ class CameraManager @Inject constructor(
                 )
             }
             recording = pending
-                .apply { if (withAudio) withAudioEnabled() }
+                .apply {
+                    // Checked here too, not only by the caller: the mic can be revoked at any time,
+                    // and recording then goes on silent instead of throwing.
+                    if (withAudio &&
+                        ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
+                        PackageManager.PERMISSION_GRANTED
+                    ) {
+                        withAudioEnabled()
+                    }
+                }
                 .start(ContextCompat.getMainExecutor(context)) { event ->
                     when (event) {
                         is VideoRecordEvent.Finalize -> {
