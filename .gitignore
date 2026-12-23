@@ -1,4 +1,4 @@
-# Android / Gradle (local & regenerable only; apk/ is intentionally kept)
+# Android / Gradle (local & regenerable only)
 *.iml
 .gradle/
 /local.properties
@@ -15,3 +15,5 @@ local.properties
 generated_images/
 .tbh-generat*
 __pycache__/
+# Built APKs: tagged releases attach them to GitHub Releases (see release.yml)
+/apk/
