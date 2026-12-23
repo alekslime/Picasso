@@ -25,7 +25,6 @@ val releaseVersionParts = releaseVersion?.let {
 
 plugins {
     alias(libs.plugins.android.application)
-    alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.hilt)
     alias(libs.plugins.ksp)
@@ -33,8 +32,7 @@ plugins {
 
 android {
     namespace = "app.picasso.tracer"
-    compileSdk = 36
-    buildToolsVersion = "36.0.0"
+    compileSdk = 37
 
     defaultConfig {
         applicationId = "app.picasso.tracer"
@@ -113,6 +111,8 @@ android {
     buildFeatures {
         compose = true
         buildConfig = true
+        // Ad and sign-in IDs are set per build type as resValues (off by default since AGP 9).
+        resValues = true
     }
 }
 
