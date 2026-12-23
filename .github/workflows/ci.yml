@@ -36,6 +36,11 @@ jobs:
       - name: Test and build both editions
         run: ./gradlew testBaseDebugUnitTest testProDebugUnitTest assembleBaseDebug assembleProDebug --stacktrace
 
+      # Lint, plus an unsigned release build so R8 shrinking problems show up before a release does.
+      # The on-device tests (smoke, migrations) are compiled here so they can't rot unnoticed.
+      - name: Lint, release build, compile device tests
+        run: ./gradlew lintBaseDebug assembleBaseRelease assembleBaseDebugAndroidTest --stacktrace
+
       - name: Upload debug APKs
         uses: actions/upload-artifact@v4
         with:

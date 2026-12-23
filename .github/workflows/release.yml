@@ -14,6 +14,8 @@ jobs:
   release:
     runs-on: ubuntu-latest
     env:
+      # versionName/versionCode come from the tag (v1.2.3 -> 1.2.3 / 10203); see app/build.gradle.kts.
+      PICASSO_VERSION: ${{ github.ref_name }}
       # Step conditions can't read secrets directly, so expose only whether the upload key exists.
       HAS_UPLOAD_KEY: ${{ secrets.PICASSO_KEYSTORE_BASE64 != '' }}
     steps:
