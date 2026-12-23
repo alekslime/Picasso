@@ -1,7 +1,6 @@
 package app.picasso.tracer.ui.trace
 
 import app.picasso.tracer.ui.common.labelRes
-import app.picasso.tracer.domain.model.LineColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.animation.core.animateFloatAsState
@@ -14,22 +13,16 @@ import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import android.view.WindowManager
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import android.graphics.Matrix
-import android.graphics.SurfaceTexture
-import android.view.TextureView
 import androidx.camera.view.PreviewView
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
-import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.width
@@ -42,7 +35,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -51,14 +43,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -73,7 +63,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -99,16 +88,11 @@ import app.picasso.tracer.R
 import kotlinx.coroutines.delay
 import app.picasso.tracer.camera.ArEngine
 import app.picasso.tracer.camera.OverlayMode
-import app.picasso.tracer.domain.model.TraceFilter
-import app.picasso.tracer.filters.GpuFilters
 import app.picasso.tracer.ui.permission.CameraPermissionScreen
 import app.picasso.tracer.ui.theme.PicassoBlack
 import app.picasso.tracer.ui.theme.PicassoBlack
-import app.picasso.tracer.ui.theme.PicassoOchre
-import app.picasso.tracer.ui.theme.PicassoInk
 import app.picasso.tracer.ui.theme.PicassoPaper
 import app.picasso.tracer.ui.theme.PicassoPaperMuted
-import java.io.File
 
 /** How long the controls stay after locking or touching the screen before focus mode hides them. */
 private const val FOCUS_DELAY_MS = 3_000L
@@ -361,65 +345,7 @@ fun TraceScreen(
                         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
                     }
 
-                    val overlayVisible = !state.strobeOn || state.strobePhase
-                    state.project?.let { project ->
-                        if (!overlayVisible) return@let
-                        val training = state.trainingLevel
-                        // Training wheels past the outline draw no reference at all.
-                        if (training != null && !training.showsImage) return@let
-                        val stepBitmap = if (training != null) {
-                            training.stepLayerIndex?.let { state.steps.getOrNull(it)?.bitmap }
-                                // Wait for the layer instead of flashing the full image.
-                                ?: if (training.stepLayerIndex != null) return@let else null
-                        } else {
-                            state.stepIndex?.let { index -> state.steps.getOrNull(index)?.bitmap }
-                        }
-                        val stepActive = state.stepIndex != null || training != null
-                        val filtered = state.filteredBitmap?.takeIf { !stepActive && state.filter.needsBitmap() }
-                        val stepOrFiltered = stepBitmap ?: filtered
-                        // Crossfade only on content/filter/step switches, never on gestures
-                        // or slider drags: each slot renders its own key, transform stays live.
-                        val overlayContent = stepOrFiltered?.let { OverlayContent.Pixels(it) }
-                            ?: OverlayContent.FileImage(File(state.activeImagePath ?: project.imagePath))
-                        val effectiveFilter = if (stepActive) TraceFilter.ORIGINAL else state.filter
-                        // Steps and training wheels are about the image being edited; while they are on,
-                        // the rest of the stack stays out of the way.
-                        val showOthers = training == null && state.stepIndex == null
-                        state.overlayStack().forEach { entry ->
-                            key(entry.key) {
-                                if (entry.isActive) {
-                                    Crossfade(
-                                        targetState = Triple(overlayContent, effectiveFilter, state.showsOutline),
-                                        label = "overlay",
-                                    ) { (content, filter, outline) ->
-                                        val lines = if (outline) state.lineColor else LineColor.DARK
-                                        OverlayImage(
-                                            content = content,
-                                            transform = viewModel.effectiveTransform(state),
-                                            opacity = entry.opacity,
-                                            locked = state.locked,
-                                            animationKey = state.placementTick,
-                                            // Light tuning applies on top of everything, including step layers.
-                                            colorFilter = remember(filter, state.brightness, state.contrast, lines) {
-                                                GpuFilters.colorFilterFor(filter, state.brightness, state.contrast, lines)
-                                            },
-                                            onGesture = viewModel::onOverlayGesture,
-                                        )
-                                    }
-                                } else if (showOthers) {
-                                    StackOverlay(
-                                        entry = entry,
-                                        processed = state.stackBitmaps[entry.key],
-                                        transform = viewModel.effectiveTransform(state, entry.transform),
-                                        brightness = state.brightness,
-                                        contrast = state.contrast,
-                                        lineColor = state.lineColor,
-                                        animationKey = state.placementTick,
-                                    )
-                                }
-                            }
-                        }
-                    }
+                    TraceOverlayStack(state, viewModel)
                     val trainingGuides = state.trainingLevel == app.picasso.tracer.domain.model.HelpLevel.GUIDES
                     if (state.gridVisible || trainingGuides) {
                         ProportionGrid(
@@ -616,188 +542,23 @@ fun TraceScreen(
             }
 
             if (toolsOpen) {
-                ToolsSheet(
-                    onDismiss = { toolsOpen = false },
-                    image = {
-                                LayersBar(
-                                    layers = state.layers,
-                                    activeLayerId = state.activeLayerId,
-                                    baseVisible = state.project?.baseVisible ?: true,
-                                    busy = state.layerBusy,
-                                    onSelect = viewModel::selectLayer,
-                                    onMove = viewModel::moveLayer,
-                                    onToggleVisible = { id ->
-                                        if (id == null) {
-                                            viewModel.setBaseVisible(state.project?.baseVisible != true)
-                                        } else {
-                                            viewModel.setLayerVisible(id, state.layers.firstOrNull { it.id == id }?.visible != true)
-                                        }
-                                    },
-                                    onAdd = {
-                                        pickLayerImage.launch(
-                                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
-                                        )
-                                    },
-                                    onDelete = viewModel::deleteLayer,
-                                    onOpacity = viewModel::setLayerOpacity,
-                                    onRename = viewModel::renameLayer,
-                                )
-                                FlipBar(onFlipH = viewModel::flipHorizontal, onFlipV = viewModel::flipVertical)
-                                LaunchedEffect(state.activeImagePath) { viewModel.loadFilterThumbs() }
-                                FilterBar(
-                                    selected = state.filter,
-                                    thumbs = filterThumbs?.takeIf { it.path == state.activeImagePath },
-                                    lineColor = state.lineColor,
-                                    onSelect = viewModel::setFilter,
-                                    onLineColor = viewModel::setLineColor,
-                                )
-                                LightBar(
-                                    expanded = state.lightExpanded,
-                                    brightness = state.brightness,
-                                    contrast = state.contrast,
-                                    onToggle = viewModel::toggleLight,
-                                    onBrightness = viewModel::setBrightness,
-                                    onContrast = viewModel::setContrast,
-                                    onReset = viewModel::resetLight,
-                                )
+                TraceToolsSheet(
+                    state = state,
+                    recording = cameraState.recording,
+                    filterThumbs = filterThumbs,
+                    viewModel = viewModel,
+                    onClose = { toolsOpen = false },
+                    onAddLayer = {
+                        pickLayerImage.launch(
+                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                        )
                     },
-                    guides = {
-                                GridBar(
-                                    visible = state.gridVisible,
-                                    type = state.guideType,
-                                    rows = state.gridRows,
-                                    columns = state.gridCols,
-                                    onToggle = viewModel::toggleGrid,
-                                    onType = viewModel::setGuideType,
-                                    onRows = viewModel::setGridRows,
-                                    onColumns = viewModel::setGridCols,
-                                )
-                                TrainingWheelsBar(
-                                    level = state.trainingLevel,
-                                    lineColor = state.lineColor,
-                                    onSelect = viewModel::setTrainingLevel,
-                                    onLineColor = viewModel::setLineColor,
-                                )
-                                StepsBar(
-                                    active = state.stepIndex != null,
-                                    onToggle = {
-                                        // Its controls live over the camera, so get out of the way.
-                                        if (state.stepIndex == null) toolsOpen = false
-                                        viewModel.toggleSteps()
-                                    },
-                                )
-                    },
-                    assist = {
-                                AnchorBar(
-                                    mode = state.overlayMode,
-                                    engine = state.arEngine,
-                                    status = state.arStatus,
-                                    isPro = state.proUnlocked,
-                                    onToggle = { activity?.let { viewModel.toggleAnchorMode(it) } },
-                                )
-                                StrobeBar(
-                                    enabled = state.strobeOn,
-                                    hz = state.strobeHz,
-                                    onToggle = viewModel::toggleStrobe,
-                                    onHz = viewModel::setStrobeHz,
-                                )
-                    },
-                    capture = {
-                                RecordBar(
-                                    recording = cameraState.recording,
-                                    speed = state.recordingSpeed,
-                                    processing = state.recordingProcessing,
-                                    onSpeed = viewModel::setRecordingSpeed,
-                                    onToggle = ::onRecordToggle,
-                                )
-                                TimelapseBar(
-                                    active = state.timelapseActive,
-                                    intervalSec = state.timelapseIntervalSec,
-                                    frameCount = state.timelapseCount,
-                                    onToggle = viewModel::toggleTimelapse,
-                                    onInterval = viewModel::setTimelapseInterval,
-                                )
-                                BeforeAfterBar(
-                                    saving = state.beforeAfterSaving,
-                                    onClick = {
-                                        toolsOpen = false
-                                        viewModel.captureBeforeAfter()
-                                    },
-                                )
-                                WallModeBar(onClick = viewModel::toggleWallMode)
-                                PicassoFilterChip(
-                                    selected = false,
-                                    onClick = {
-                                        toolsOpen = false
-                                        viewModel.saveImage()
-                                    },
-                                    label = stringResource(R.string.save_image),
-                                )
-                    },
+                    onToggleAnchor = { activity?.let { viewModel.toggleAnchorMode(it) } },
+                    onRecordToggle = ::onRecordToggle,
                 )
             }
 
-            if (state.wallMode) {
-                // Full-screen reference for projectors and big screens. The phone
-                // screen is what gets mirrored — no chrome, just the image.
-                BackHandler { viewModel.toggleWallMode() }
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(PicassoBlack),
-                ) {
-                    state.project?.let { project ->
-                        OverlayImage(
-                            content = OverlayContent.FileImage(File(state.activeImagePath ?: project.imagePath)),
-                            transform = viewModel.effectiveTransform(state),
-                            opacity = 1f,
-                            locked = false,
-                            colorFilter = remember(state.filter, state.brightness, state.contrast) {
-                                GpuFilters.colorFilterFor(state.filter, state.brightness, state.contrast)
-                            },
-                            onGesture = viewModel::onOverlayGesture,
-                        )
-                    }
-                    if (state.gridVisible) {
-                        ProportionGrid(
-                            type = state.guideType,
-                            rows = state.gridRows,
-                            columns = state.gridCols,
-                        )
-                    }
-                    Text(
-                        stringResource(R.string.wall_hint),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = PicassoPaper,
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .navigationBarsPadding()
-                            .padding(20.dp),
-                    )
-                    FilledIconButton(
-                        onClick = viewModel::toggleWallMode,
-                        colors = IconButtonDefaults.filledIconButtonColors(
-                            containerColor = PicassoBlack.copy(alpha = 0.65f),
-                            contentColor = PicassoPaper,
-                        ),
-                        modifier = Modifier
-                            .align(Alignment.TopStart)
-                            .statusBarsPadding()
-                            .padding(8.dp),
-                    ) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.close))
-                    }
-                    PicassoFilterChip(
-                        selected = state.gridVisible,
-                        onClick = viewModel::toggleGrid,
-                        label = stringResource(R.string.grid),
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .statusBarsPadding()
-                            .padding(12.dp),
-                    )
-                }
-            }
+            if (state.wallMode) WallModeView(state, viewModel)
 
             if (showAudioDialog) {
                 AlertDialog(
@@ -829,61 +590,4 @@ fun TraceScreen(
             }
         }
     }
-}
-
-/**
- * ARCore viewfinder: a plain TextureView fed by the shared-camera session.
- * Center-crop fill matches the CameraX PreviewView behaviour.
- */
-@Composable
-private fun ArCameraPreview(
-    previewSize: Pair<Int, Int>?,
-    onSurfaceReady: (SurfaceTexture, Int, Int) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    androidx.compose.ui.viewinterop.AndroidView(
-        factory = { ctx ->
-            TextureView(ctx).apply {
-                surfaceTextureListener = object : TextureView.SurfaceTextureListener {
-                    override fun onSurfaceTextureAvailable(
-                        texture: SurfaceTexture,
-                        width: Int,
-                        height: Int,
-                    ) {
-                        onSurfaceReady(texture, width, height)
-                    }
-
-                    override fun onSurfaceTextureSizeChanged(
-                        texture: SurfaceTexture,
-                        width: Int,
-                        height: Int,
-                    ) = Unit
-
-                    override fun onSurfaceTextureDestroyed(texture: SurfaceTexture) = true
-
-                    override fun onSurfaceTextureUpdated(texture: SurfaceTexture) = Unit
-                }
-            }
-        },
-        update = { view ->
-            val size = previewSize
-            if (size != null && view.width > 0 && view.height > 0) {
-                val (bufferW, bufferH) = size
-                val scale = maxOf(
-                    view.width / bufferW.toFloat(),
-                    view.height / bufferH.toFloat(),
-                )
-                view.setTransform(
-                    Matrix().apply {
-                        setScale(scale, scale)
-                        postTranslate(
-                            (view.width - bufferW * scale) / 2f,
-                            (view.height - bufferH * scale) / 2f,
-                        )
-                    },
-                )
-            }
-        },
-        modifier = modifier,
-    )
 }
