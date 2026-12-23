@@ -70,7 +70,7 @@ import app.picasso.tracer.ui.common.labelRes
 import app.picasso.tracer.ui.common.picassoAccentText
 import app.picasso.tracer.ui.theme.PicassoBlack
 import app.picasso.tracer.ui.theme.PicassoPaper
-import coil.compose.AsyncImage
+import coil3.compose.AsyncImage
 import java.io.File
 import java.text.DateFormat
 import java.util.Date

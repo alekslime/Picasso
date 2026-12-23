@@ -32,7 +32,7 @@ import app.picasso.tracer.R
 import app.picasso.tracer.domain.model.OverlayTransform
 import app.picasso.tracer.domain.model.normalizeDegrees
 import app.picasso.tracer.ui.theme.PicassoPaper
-import coil.compose.AsyncImage
+import coil3.compose.AsyncImage
 import java.io.File
 
 /** What the overlay shows: the raw file, or a processed bitmap (filters/steps). */
