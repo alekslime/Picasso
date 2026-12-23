@@ -1,3 +1,17 @@
+// Google's public AdMob test IDs: they only ever serve test ads.
+// https://developers.google.com/admob/android/test-ads
+val testAdmobAppId = "ca-app-pub-3940256099942544~3347511713"
+val testAdmobBannerId = "ca-app-pub-3940256099942544/6300978111"
+val webClientIdPlaceholder = "REPLACE_WITH_WEB_CLIENT_ID"
+
+/** A release setting from the environment (CI secrets) or ~/.gradle/gradle.properties. */
+fun releaseValue(name: String): String? =
+    (System.getenv(name) ?: providers.gradleProperty(name).orNull)?.takeIf { it.isNotBlank() }
+
+val releaseAdmobAppId = releaseValue("PICASSO_ADMOB_APP_ID")
+val releaseAdmobBannerId = releaseValue("PICASSO_ADMOB_BANNER_ID")
+val releaseWebClientId = releaseValue("PICASSO_GOOGLE_WEB_CLIENT_ID")
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
@@ -36,7 +50,19 @@ android {
     }
 
     buildTypes {
+        // Debug builds always use test ads: real ad units must never serve to a development build.
+        debug {
+            manifestPlaceholders["admobAppId"] = testAdmobAppId
+            resValue("string", "admob_banner_id", testAdmobBannerId)
+            resValue("string", "google_server_client_id", releaseWebClientId ?: webClientIdPlaceholder)
+        }
         release {
+            // Real IDs come from the environment like the signing key (see docs/MONETIZATION.md).
+            // Unsigned local release builds fall back to test IDs; a signed one refuses to
+            // (see checkReleaseIds below).
+            manifestPlaceholders["admobAppId"] = releaseAdmobAppId ?: testAdmobAppId
+            resValue("string", "admob_banner_id", releaseAdmobBannerId ?: testAdmobBannerId)
+            resValue("string", "google_server_client_id", releaseWebClientId ?: webClientIdPlaceholder)
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(
@@ -160,3 +186,22 @@ dependencies {
     androidTestImplementation(libs.androidx.test.ext.junit)
     debugImplementation(libs.compose.ui.test.manifest)
 }
+
+// A signed release of the base edition is one headed for Play: stop it if it would ship Google's
+// test ad IDs. Pro has no ads, so it doesn't need them.
+val checkReleaseIds by tasks.registering {
+    val signed = System.getenv("PICASSO_KEYSTORE_FILE") != null
+    val missing = listOfNotNull(
+        "PICASSO_ADMOB_APP_ID".takeIf { releaseAdmobAppId == null },
+        "PICASSO_ADMOB_BANNER_ID".takeIf { releaseAdmobBannerId == null },
+    )
+    doLast {
+        if (signed && missing.isNotEmpty()) {
+            throw GradleException(
+                "Signed base release would ship test ads. Set ${missing.joinToString()} " +
+                    "(see docs/MONETIZATION.md).",
+            )
+        }
+    }
+}
+tasks.matching { it.name == "preBaseReleaseBuild" }.configureEach { dependsOn(checkReleaseIds) }

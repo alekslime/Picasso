@@ -60,6 +60,10 @@ jobs:
           PICASSO_KEYSTORE_PASSWORD: ${{ secrets.PICASSO_KEYSTORE_PASSWORD }}
           PICASSO_KEY_ALIAS: ${{ secrets.PICASSO_KEY_ALIAS }}
           PICASSO_KEY_PASSWORD: ${{ secrets.PICASSO_KEY_PASSWORD }}
+          # Real ad and sign-in IDs; the signed build stops if the AdMob ones are missing.
+          PICASSO_ADMOB_APP_ID: ${{ secrets.PICASSO_ADMOB_APP_ID }}
+          PICASSO_ADMOB_BANNER_ID: ${{ secrets.PICASSO_ADMOB_BANNER_ID }}
+          PICASSO_GOOGLE_WEB_CLIENT_ID: ${{ secrets.PICASSO_GOOGLE_WEB_CLIENT_ID }}
         run: ./gradlew bundleBaseRelease --stacktrace
 
       - name: Upload release bundle for Play Console

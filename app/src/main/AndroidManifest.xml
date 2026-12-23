@@ -22,10 +22,10 @@
         <!-- ARCore is optional: AR anchor is one mode, the app works fully without it.
              "optional" keeps Play Store availability on non-AR devices. -->
         <meta-data android:name="com.google.ar.core" android:value="optional" />
-        <!-- Demo AdMob app ID (test ads). Replace with yours before release. -->
+        <!-- Set per build type in app/build.gradle.kts: test ads in debug, PICASSO_ADMOB_APP_ID in release. -->
         <meta-data
             android:name="com.google.android.gms.ads.APPLICATION_ID"
-            android:value="ca-app-pub-3940256099942544~3347511713" />
+            android:value="${admobAppId}" />
         <activity
             android:name="app.picasso.tracer.MainActivity"
             android:theme="@style/Theme.Picasso.Splash"
