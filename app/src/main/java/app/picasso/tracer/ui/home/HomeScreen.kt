@@ -74,13 +74,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
-import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -101,6 +102,8 @@ fun HomeScreen(
     viewModel: HomeViewModel = hiltViewModel(),
 ) {
     val context = LocalContext.current
+    // Strings come from LocalResources so they follow configuration changes (e.g. language).
+    val resources = LocalResources.current
     val loadedProjects by viewModel.loadedProjects.collectAsState()
     val loaded = loadedProjects != null
     val projects = loadedProjects.orEmpty()
@@ -132,7 +135,7 @@ fun HomeScreen(
                 snackbar.currentSnackbarData?.dismiss()
             }
             val result = snackbar.showSnackbar(
-                message = context.getString(R.string.project_deleted, project.name.ifBlank { untitled }),
+                message = resources.getString(R.string.project_deleted, project.name.ifBlank { untitled }),
                 actionLabel = undoLabel,
                 duration = SnackbarDuration.Indefinite,
             )
@@ -255,7 +258,7 @@ fun HomeScreen(
                                         haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                         viewModel.createSample(
                                             item.sample,
-                                            context.getString(item.sample.nameRes),
+                                            resources.getString(item.sample.nameRes),
                                             onOpenProject,
                                         )
                                     },
@@ -402,7 +405,7 @@ fun HomeScreen(
                         },
                         onShare = {
                             if (!shareImage(context, File(project.imagePath))) {
-                                scope.launch { snackbar.showSnackbar(context.getString(R.string.share_failed)) }
+                                scope.launch { snackbar.showSnackbar(resources.getString(R.string.share_failed)) }
                             }
                         },
                         onTags = { editingTags = project },

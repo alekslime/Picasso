@@ -4,18 +4,18 @@ kotlin = "2.3.21"
 ksp = "2.3.16"
 hilt = "2.61"
 room = "2.8.5"
-camerax = "1.3.4"
-compose-bom = "2024.09.00"
-lifecycle = "2.8.3"
-navigation = "2.7.7"
-activity = "1.9.2"
-core-ktx = "1.15.0"
+camerax = "1.7.0"
+compose-bom = "2026.12.00"
+lifecycle = "2.11.1"
+navigation = "2.10.2"
+activity = "1.13.1"
+core-ktx = "1.20.0"
 splashscreen = "1.0.1"
 coil = "2.6.0"
-coroutines = "1.9.0"
+coroutines = "1.11.0"
 exifinterface = "1.3.7"
 junit = "4.13.2"
-datastore = "1.1.7"
+datastore = "1.3.0"
 arcore = "1.57.0"
 billing = "9.1.0"
 credentials = "1.5.0"
@@ -23,7 +23,7 @@ googleid = "1.2.1"
 ads = "23.6.0"
 ump = "3.2.0"
 guava = "32.1.2-android"
-media3 = "1.5.1"
+media3 = "1.11.2"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "core-ktx" }
@@ -53,7 +53,7 @@ camerax-video = { group = "androidx.camera", name = "camera-video", version.ref 
 camerax-view = { group = "androidx.camera", name = "camera-view", version.ref = "camerax" }
 hilt-android = { group = "com.google.dagger", name = "hilt-android", version.ref = "hilt" }
 hilt-compiler = { group = "com.google.dagger", name = "hilt-compiler", version.ref = "hilt" }
-hilt-navigation-compose = { group = "androidx.hilt", name = "hilt-navigation-compose", version = "1.2.0" }
+hilt-navigation-compose = { group = "androidx.hilt", name = "hilt-navigation-compose", version = "1.4.0" }
 room-runtime = { group = "androidx.room", name = "room-runtime", version.ref = "room" }
 room-ktx = { group = "androidx.room", name = "room-ktx", version.ref = "room" }
 room-compiler = { group = "androidx.room", name = "room-compiler", version.ref = "room" }

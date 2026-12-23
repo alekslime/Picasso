@@ -23,9 +23,11 @@ import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.SliderState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -91,7 +93,7 @@ private val BUBBLE_GAP = 8.dp
  * such as Reset stay silent. While touched, a small value bubble floats above the thumb: percent for a
  * plain 0..1 slider, [bubbleLabel] when given, and no bubble when neither applies.
  */
-// The Slider overload with a custom thumb is still experimental in this Material3 version.
+// SliderState and SliderDefaults.Track are still experimental in this Material3 version.
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PicassoSlider(
@@ -134,8 +136,13 @@ fun PicassoSlider(
     )
     val bubbleLift = with(LocalDensity.current) { (BUBBLE_HEIGHT + BUBBLE_GAP).roundToPx() }
 
+    // Material3 1.5 only takes a custom thumb through SliderState. The state follows [value]; the
+    // slider reports drags through onValueChange and leaves the value to the caller, as before.
+    val sliderState = remember(steps, valueRange) { SliderState(value, steps, valueRange) }
+    SideEffect { if (sliderState.value != value) sliderState.value = value }
+
     Slider(
-        value = value,
+        state = sliderState,
         onValueChange = { v ->
             val step = stepOf(v)
             if (step != lastStep[0]) {
@@ -147,8 +154,6 @@ fun PicassoSlider(
             }
             onValueChange(v)
         },
-        valueRange = valueRange,
-        steps = steps,
         interactionSource = interaction,
         colors = colors,
         thumb = {
@@ -183,6 +188,7 @@ fun PicassoSlider(
                 }
             }
         },
+        track = { SliderDefaults.Track(sliderState = it, colors = colors) },
         modifier = modifier,
     )
 }

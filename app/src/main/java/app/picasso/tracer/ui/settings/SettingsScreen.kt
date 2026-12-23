@@ -42,10 +42,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import app.picasso.tracer.ui.home.AdBanner
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import app.picasso.tracer.R
 import app.picasso.tracer.data.CrashLogger
 import app.picasso.tracer.domain.model.ThemeMode
@@ -67,6 +68,8 @@ fun SettingsScreen(
     val adsReady by viewModel.adsReady.collectAsState()
     val snackbar = remember { SnackbarHostState() }
     val context = LocalContext.current
+    // Strings come from LocalResources so they follow configuration changes (e.g. language).
+    val resources = LocalResources.current
     val activity = context as? android.app.Activity
     var confirmDelete by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
@@ -75,7 +78,7 @@ fun SettingsScreen(
     }
     LaunchedEffect(errorRes) {
         errorRes?.let {
-            snackbar.showSnackbar(context.getString(it))
+            snackbar.showSnackbar(resources.getString(it))
             viewModel.clearError()
         }
     }

@@ -32,7 +32,10 @@ plugins {
 
 android {
     namespace = "app.picasso.tracer"
-    compileSdk = 37
+    // Compose 1.13 needs the 37.1+ platform; CI installs platforms;android-37.2 to match.
+    compileSdk {
+        version = release(37) { minorApiLevel = 2 }
+    }
 
     defaultConfig {
         applicationId = "app.picasso.tracer"

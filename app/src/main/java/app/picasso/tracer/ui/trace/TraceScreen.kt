@@ -81,6 +81,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
@@ -89,7 +90,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
-import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -118,6 +119,8 @@ fun TraceScreen(
     viewModel: TraceViewModel = hiltViewModel(),
 ) {
     val context = LocalContext.current
+    // Strings come from LocalResources so they follow configuration changes (e.g. language).
+    val resources = LocalResources.current
     val activity = context as? Activity
     // The top of this screen is the live camera (or a black wall view), so keep status-bar icons light
     // even when the app theme is Light, and restore the previous style when leaving.
@@ -247,10 +250,10 @@ fun TraceScreen(
                     noticeRes == R.string.timelapse_video_unchanged
             }
             val result = snackbar.showSnackbar(
-                message = context.getString(noticeRes),
+                message = resources.getString(noticeRes),
                 actionLabel = when {
-                    savedVideo != null -> context.getString(R.string.share)
-                    noticeRes == R.string.view_reset -> context.getString(R.string.undo)
+                    savedVideo != null -> resources.getString(R.string.share)
+                    noticeRes == R.string.view_reset -> resources.getString(R.string.undo)
                     else -> null
                 },
                 duration = if (savedVideo != null || noticeRes == R.string.view_reset) {
@@ -262,7 +265,7 @@ fun TraceScreen(
             if (result == SnackbarResult.ActionPerformed && noticeRes == R.string.view_reset) viewModel.undoReset()
             if (result == SnackbarResult.ActionPerformed && savedVideo != null) {
                 if (!shareVideo(context, savedVideo)) {
-                    snackbar.showSnackbar(context.getString(R.string.share_failed))
+                    snackbar.showSnackbar(resources.getString(R.string.share_failed))
                 }
             }
             viewModel.clearNotice()
