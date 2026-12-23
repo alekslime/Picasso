@@ -53,6 +53,7 @@ class ProBilling @Inject constructor(
 ) : PurchasesUpdatedListener {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    @Volatile
     private var client: BillingClient? = null
 
     private val _events = MutableSharedFlow<ProEvent>(extraBufferCapacity = 1)
@@ -68,16 +69,9 @@ class ProBilling @Inject constructor(
             scope.launch { restore() }
             return
         }
-        val built = BillingClient.newBuilder(context)
-            .setListener(this)
-            .enablePendingPurchases(
-                PendingPurchasesParams.newBuilder()
-                    .enableOneTimeProducts()
-                    .build(),
-            )
-            .build()
-        client = built
-        built.startConnection(object : BillingClientStateListener {
+        // Already connecting: that connection restores when it's up.
+        if (existing?.connectionState == BillingClient.ConnectionState.CONNECTING) return
+        newClient().startConnection(object : BillingClientStateListener {
             override fun onBillingSetupFinished(result: BillingResult) {
                 if (result.responseCode == BillingClient.BillingResponseCode.OK) {
                     scope.launch { restore() }
@@ -207,16 +201,7 @@ class ProBilling @Inject constructor(
 
     private suspend fun connectAndAwait() {
         suspendCancellableCoroutine { cont ->
-            val built = BillingClient.newBuilder(context)
-                .setListener(this)
-                .enablePendingPurchases(
-                    PendingPurchasesParams.newBuilder()
-                        .enableOneTimeProducts()
-                        .build(),
-                )
-                .build()
-            client = built
-            built.startConnection(object : BillingClientStateListener {
+            newClient().startConnection(object : BillingClientStateListener {
                 override fun onBillingSetupFinished(result: BillingResult) {
                     if (cont.isActive) cont.resume(Unit)
                 }
@@ -226,6 +211,24 @@ class ProBilling @Inject constructor(
                 }
             })
         }
+    }
+
+    /**
+     * Replaces the client with a fresh, unconnected one. The old one is closed first, so a
+     * reconnect never leaves a second client (and a second purchase listener) behind.
+     */
+    @Synchronized
+    private fun newClient(): BillingClient {
+        client?.let { old -> runCatching { old.endConnection() } }
+        return BillingClient.newBuilder(context)
+            .setListener(this)
+            .enablePendingPurchases(
+                PendingPurchasesParams.newBuilder()
+                    .enableOneTimeProducts()
+                    .build(),
+            )
+            .build()
+            .also { client = it }
     }
 
     private suspend fun acknowledge(token: String): BillingResult {
