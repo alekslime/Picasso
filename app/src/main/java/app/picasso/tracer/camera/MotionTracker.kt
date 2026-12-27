@@ -5,6 +5,8 @@ import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
+import android.hardware.display.DisplayManager
+import android.view.Display
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -21,11 +23,12 @@ import kotlin.math.abs
  */
 @Singleton
 class MotionTracker @Inject constructor(
-    @ApplicationContext context: Context,
+    @ApplicationContext private val appContext: Context,
 ) : SensorEventListener {
 
     private val sensorManager =
-        context.getSystemService(Context.SENSOR_SERVICE) as SensorManager
+        appContext.getSystemService(Context.SENSOR_SERVICE) as SensorManager
+    private val displays = appContext.getSystemService(DisplayManager::class.java)
     private val sensor: Sensor? =
         sensorManager.getDefaultSensor(Sensor.TYPE_GAME_ROTATION_VECTOR)
 
@@ -63,14 +66,15 @@ class MotionTracker @Inject constructor(
             reference = current
             return
         }
-        val delta = FloatArray(3)
-        SensorManager.getAngleChange(delta, current, ref)
-        // Phone turns right (yaw+) -> overlay must slide left to stay world-fixed.
+        val metrics = appContext.resources.displayMetrics
+        val longSide = maxOf(metrics.widthPixels, metrics.heightPixels).toFloat()
+        val turns = displays.getDisplay(Display.DEFAULT_DISPLAY)?.rotation ?: 0
+        val raw = ArProjection.turnDrift(ref, current, longSide * FOCAL_PER_LONG_SIDE, turns) ?: return
+        val limit = longSide * MAX_DRIFT_PER_LONG_SIDE
         val target = AnchorDrift(
-            x = (-delta[0] * PX_PER_RAD).coerceIn(-MAX_DRIFT_PX, MAX_DRIFT_PX),
-            y = (delta[1] * PX_PER_RAD).coerceIn(-MAX_DRIFT_PX, MAX_DRIFT_PX),
-            rotationDeg = Math.toDegrees(delta[2].toDouble()).toFloat()
-                .coerceIn(-MAX_DRIFT_DEG, MAX_DRIFT_DEG),
+            x = raw.x.coerceIn(-limit, limit),
+            y = raw.y.coerceIn(-limit, limit),
+            rotationDeg = raw.rotationDeg.coerceIn(-MAX_DRIFT_DEG, MAX_DRIFT_DEG),
         )
         // Ignore micro-jitter, then low-pass smooth what remains.
         smoothed = AnchorDrift(
@@ -89,8 +93,9 @@ class MotionTracker @Inject constructor(
     override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
 
     private companion object {
-        const val PX_PER_RAD = 700f
-        const val MAX_DRIFT_PX = 420f
+        /** A phone's main camera sees about 65 degrees along the viewfinder, which is about 3/4 of the screen. */
+        const val FOCAL_PER_LONG_SIDE = 0.6f
+        const val MAX_DRIFT_PER_LONG_SIDE = 0.4f
         const val MAX_DRIFT_DEG = 30f
         const val SMOOTHING = 0.25f
         const val DEAD_ZONE = 0.35f

@@ -280,6 +280,11 @@ fun TraceScreen(
             viewModel.stopRecording()
             return
         }
+        if (state.arEngine == ArEngine.CORE) {
+            // ARCore holds the camera, so there is nothing to record from.
+            viewModel.notifyNoRecordingInAr()
+            return
+        }
         if (state.recordingSpeed.isSpedUp) {
             // Timelapses are silent, so there is no microphone prompt; only old Androids
             // still need storage permission for the gallery.
@@ -319,6 +324,7 @@ fun TraceScreen(
                             onSurfaceReady = { texture, w, h ->
                                 activity?.let { viewModel.startCoreAnchor(it, texture, w, h) }
                             },
+                            onResized = { w, h -> viewModel.resizeCoreAnchor(view.display?.rotation ?: 0, w, h) },
                             modifier = Modifier.fillMaxSize(),
                         )
                     } else {

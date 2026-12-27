@@ -37,8 +37,8 @@ enum class ArAvailability { Supported, Unsupported }
  *
  * CameraX keeps no camera here: in AR mode CameraX unbinds and this source
  * owns the rear camera through Camera2, sharing the capture session with
- * ARCore ([com.google.ar.core.SharedCamera]). The first tracked horizontal
- * plane becomes the anchor; every frame projects it to screen pixels with
+ * ARCore ([com.google.ar.core.SharedCamera]). The flat surface in the middle of
+ * the view, where the paper is, becomes the anchor; every frame projects it to screen pixels with
  * [ArProjection] and emits the delta from the lock frame as [AnchorDrift].
  * Stills reuse ARCore's own CPU image, so the session carries no extra
  * streams beyond our preview surface.
@@ -63,7 +63,10 @@ class ArCoreAnchorSource @Inject constructor(
     private var requestBuilder: CaptureRequest.Builder? = null
     private var anchor: Anchor? = null
     private var reference: LockFrame? = null
-    private var running = false
+    @Volatile private var running = false
+    private var resumed = false
+    private var failedUpdates = 0
+    private var gl: OffscreenGl? = null
     private var torchOn = false
     private var stillCallback: StillRequest? = null
     private var viewWidth = 1
@@ -113,10 +116,6 @@ class ArCoreAnchorSource @Inject constructor(
         viewWidthPx: Int,
         viewHeightPx: Int,
     ) {
-        val buffer = choosePreviewBuffer()
-        previewTexture.setDefaultBufferSize(buffer.first, buffer.second)
-        previewSize.value = buffer
-        val previewSurface = Surface(previewTexture)
         stop()
         viewWidth = max(1, viewWidthPx)
         viewHeight = max(1, viewHeightPx)
@@ -141,15 +140,38 @@ class ArCoreAnchorSource @Inject constructor(
                 viewWidth,
                 viewHeight,
             )
-            arSession.resume()
+            // The same picture ARCore projects for, so its matrices match what the viewfinder shows.
+            val buffer = arSession.cameraConfig.textureSize
+            previewTexture.setDefaultBufferSize(buffer.width, buffer.height)
+            previewSize.value = buffer.width to buffer.height
+            val previewSurface = Surface(previewTexture)
 
             val sharedCamera = arSession.sharedCamera
             val cameraId = arSession.cameraConfig.cameraId
             sharedCamera.setAppSurfaces(cameraId, listOf(previewSurface))
             running = true
-            openCamera(cameraId, sharedCamera, previewSurface, handler)
+            handler.post {
+                try {
+                    // update() runs on this thread, so the GL context has to live here too.
+                    val offscreen = OffscreenGl().also { gl = it }
+                    arSession.setCameraTextureName(offscreen.textureId)
+                    openCamera(cameraId, sharedCamera, previewSurface, handler)
+                } catch (e: Exception) {
+                    fail(e)
+                }
+            }
         } catch (e: Exception) {
             fail(e)
+        }
+    }
+
+    /** The viewfinder changed size or orientation: placements are measured afresh from there. */
+    fun resize(rotation: Int, widthPx: Int, heightPx: Int) {
+        bg?.post {
+            viewWidth = max(1, widthPx)
+            viewHeight = max(1, heightPx)
+            runCatching { session?.setDisplayGeometry(rotation, viewWidth, viewHeight) }
+            reference = null
         }
     }
 
@@ -214,6 +236,17 @@ class ArCoreAnchorSource @Inject constructor(
                             startRepeating(device, surfaces, handler)
                         }
 
+                        override fun onActive(s: CameraCaptureSession) {
+                            // With a shared camera ARCore may only start once the capture session runs.
+                            if (!running || resumed) return
+                            try {
+                                session?.resume()
+                                resumed = true
+                            } catch (e: Exception) {
+                                fail(e)
+                            }
+                        }
+
                         override fun onConfigureFailed(s: CameraCaptureSession) {
                             fail(IllegalStateException("AR session configuration failed"))
                         }
@@ -240,15 +273,7 @@ class ArCoreAnchorSource @Inject constructor(
             for (surface in surfaces) builder.addTarget(surface)
             captureSession?.setRepeatingRequest(
                 builder.build(),
-                object : CameraCaptureSession.CaptureCallback() {
-                    override fun onCaptureCompleted(
-                        s: CameraCaptureSession,
-                        request: CaptureRequest,
-                        result: android.hardware.camera2.TotalCaptureResult,
-                    ) {
-                        onFrame()
-                    }
-                },
+                frameCallback,
                 handler,
             )
         } catch (e: Exception) {
@@ -256,14 +281,28 @@ class ArCoreAnchorSource @Inject constructor(
         }
     }
 
+    /** Drives tracking. Every repeating request must carry it, or tracking stops. */
+    private val frameCallback = object : CameraCaptureSession.CaptureCallback() {
+        override fun onCaptureCompleted(
+            s: CameraCaptureSession,
+            request: CaptureRequest,
+            result: android.hardware.camera2.TotalCaptureResult,
+        ) {
+            onFrame()
+        }
+    }
+
     private fun onFrame() {
-        if (!running) return
+        if (!running || !resumed) return
         val arSession = session ?: return
         val frame = try {
             arSession.update()
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            // One bad frame is fine; a session that never updates must fall back, not search forever.
+            if (++failedUpdates >= MAX_FAILED_UPDATES) fail(e)
             return
         }
+        failedUpdates = 0
         // One-shot still from ARCore's own CPU image: no extra session stream.
         val still = stillCallback
         if (still != null) {
@@ -286,19 +325,15 @@ class ArCoreAnchorSource @Inject constructor(
         projectLocked(frame, locked)
     }
 
+    /** Anchors to the flat surface in the middle of the view, not to any table that happens to be found. */
     private fun tryLockAnchor(frame: Frame) {
-        for (plane in frame.getUpdatedTrackables(Plane::class.java)) {
-            if (plane.trackingState != TrackingState.TRACKING) continue
-            if (plane.type != Plane.Type.HORIZONTAL_UPWARD_FACING) continue
-            if (plane.extentX * plane.extentZ < MIN_PLANE_AREA_M2) continue
-            try {
-                anchor = plane.createAnchor(plane.centerPose)
-            } catch (_: Exception) {
-                return
-            }
-            status.value = ArStatus.Locked
-            return
-        }
+        val hit = frame.hitTest(viewWidth / 2f, viewHeight / 2f).firstOrNull { result ->
+            val plane = result.trackable as? Plane
+            plane != null && plane.trackingState == TrackingState.TRACKING &&
+                plane.type == Plane.Type.HORIZONTAL_UPWARD_FACING && plane.isPoseInPolygon(result.hitPose)
+        } ?: return
+        anchor = runCatching { hit.createAnchor() }.getOrNull() ?: return
+        status.value = ArStatus.Locked
     }
 
     private fun projectLocked(frame: Frame, locked: Anchor) {
@@ -321,11 +356,15 @@ class ArCoreAnchorSource @Inject constructor(
             reference = LockFrame(point.x, point.y, quat, forward)
             return
         }
-        val dx = (point.x - ref.x).coerceIn(-MAX_DRIFT_PX, MAX_DRIFT_PX)
-        val dy = (point.y - ref.y).coerceIn(-MAX_DRIFT_PX, MAX_DRIFT_PX)
-        val roll = ArProjection.rollDeltaDeg(ref.quat, quat, ref.forward)
+        // Up to a full view away: beyond that the paper is out of sight anyway.
+        val dx = (point.x - ref.x).coerceIn(-viewWidth.toFloat(), viewWidth.toFloat())
+        val dy = (point.y - ref.y).coerceIn(-viewHeight.toFloat(), viewHeight.toFloat())
+        // Turning the camera clockwise makes the paper turn the other way on screen.
+        val roll = (-ArProjection.rollDeltaDeg(ref.quat, quat, ref.forward))
             .coerceIn(-MAX_DRIFT_DEG, MAX_DRIFT_DEG)
         drift.value = AnchorDrift(dx, dy, roll)
+        // Tracking came back after a dropout.
+        if (status.value == ArStatus.Searching) status.value = ArStatus.Locked
     }
 
     private fun saveCpuImage(frame: Frame, still: StillRequest) {
@@ -373,46 +412,52 @@ class ArCoreAnchorSource @Inject constructor(
                 CaptureRequest.FLASH_MODE,
                 if (on) CaptureRequest.FLASH_MODE_TORCH else CaptureRequest.FLASH_MODE_OFF,
             )
-            s.setRepeatingRequest(builder.build(), null, handler)
+            s.setRepeatingRequest(builder.build(), frameCallback, handler)
         } catch (_: Exception) {
         }
-    }
-
-    private fun choosePreviewBuffer(): Pair<Int, Int> {
-        val cameraId = session?.cameraConfig?.cameraId ?: return 1920 to 1080
-        val sizes = runCatching {
-            val manager = context.getSystemService(Context.CAMERA_SERVICE) as CameraManager
-            manager.getCameraCharacteristics(cameraId)
-                .get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)
-                ?.getOutputSizes(SurfaceTexture::class.java)
-                ?.filter { it.width <= 1920 && it.height <= 1080 }
-                ?.maxByOrNull { it.width * it.height }
-        }.getOrNull()
-        return if (sizes != null) sizes.width to sizes.height else 1920 to 1080
     }
 
     fun stop() {
         running = false
         previewSize.value = null
         stillCallback = null
-        runCatching { captureSession?.close() }
-        captureSession = null
-        runCatching { cameraDevice?.close() }
-        cameraDevice = null
-        runCatching { session?.pause() }
-        runCatching { session?.close() }
-        session = null
-        runCatching { anchor?.detach() }
-        anchor = null
-        reference = null
-        thread?.quitSafely()
+        val worker = thread
+        if (worker == null || Thread.currentThread() === worker) {
+            release()
+        } else {
+            // Closing the session while the worker is inside update() crashes natively, so the
+            // worker closes it itself; waiting means the camera is free when this returns.
+            bg?.post { release() }
+            worker.quitSafely()
+            runCatching { worker.join(STOP_TIMEOUT_MS) }
+        }
+        worker?.quitSafely()
         thread = null
         bg = null
         if (status.value != ArStatus.Idle) status.value = ArStatus.Idle
         drift.value = AnchorDrift()
     }
 
+    private fun release() {
+        runCatching { captureSession?.close() }
+        captureSession = null
+        requestBuilder = null
+        runCatching { cameraDevice?.close() }
+        cameraDevice = null
+        runCatching { anchor?.detach() }
+        anchor = null
+        reference = null
+        runCatching { session?.pause() }
+        runCatching { session?.close() }
+        session = null
+        resumed = false
+        failedUpdates = 0
+        runCatching { gl?.release() }
+        gl = null
+    }
+
     private fun fail(e: Exception) {
+        android.util.Log.w("PicassoAr", "AR anchor stopped", e)
         running = false
         status.value = ArStatus.Failed
         stop()
@@ -420,8 +465,8 @@ class ArCoreAnchorSource @Inject constructor(
     }
 
     private companion object {
-        const val MIN_PLANE_AREA_M2 = 0.04f
-        const val MAX_DRIFT_PX = 420f
+        const val MAX_FAILED_UPDATES = 60
+        const val STOP_TIMEOUT_MS = 1_500L
         const val MAX_DRIFT_DEG = 30f
     }
 }

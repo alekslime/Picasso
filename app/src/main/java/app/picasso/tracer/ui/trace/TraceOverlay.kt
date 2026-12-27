@@ -3,6 +3,8 @@ package app.picasso.tracer.ui.trace
 import app.picasso.tracer.domain.model.LineColor
 import androidx.activity.compose.BackHandler
 import android.graphics.Matrix
+import android.graphics.RectF
+import android.view.Surface
 import android.graphics.SurfaceTexture
 import android.view.TextureView
 import androidx.compose.animation.Crossfade
@@ -175,6 +177,35 @@ internal fun WallModeView(state: TraceUiState, viewModel: TraceViewModel) {
 }
 
 /**
+ * A TextureView stretches the camera buffer over itself, upright for the phone's natural
+ * orientation. This undoes the stretch, crops to fill, and turns the picture with the display.
+ */
+private fun viewfinderTransform(view: TextureView, bufferW: Int, bufferH: Int): Matrix {
+    val rotation = view.display?.rotation ?: Surface.ROTATION_0
+    val sideways = rotation == Surface.ROTATION_90 || rotation == Surface.ROTATION_270
+    val viewRect = RectF(0f, 0f, view.width.toFloat(), view.height.toFloat())
+    // Camera buffers are landscape; upright they are bufferH wide and bufferW tall.
+    val picture = RectF(0f, 0f, bufferH.toFloat(), bufferW.toFloat())
+    picture.offset(viewRect.centerX() - picture.centerX(), viewRect.centerY() - picture.centerY())
+    val scale = if (sideways) {
+        maxOf(viewRect.width() / bufferW, viewRect.height() / bufferH)
+    } else {
+        maxOf(viewRect.width() / bufferH, viewRect.height() / bufferW)
+    }
+    val degrees = when (rotation) {
+        Surface.ROTATION_90 -> -90f
+        Surface.ROTATION_180 -> 180f
+        Surface.ROTATION_270 -> 90f
+        else -> 0f
+    }
+    return Matrix().apply {
+        setRectToRect(viewRect, picture, Matrix.ScaleToFit.FILL)
+        postScale(scale, scale, viewRect.centerX(), viewRect.centerY())
+        postRotate(degrees, viewRect.centerX(), viewRect.centerY())
+    }
+}
+
+/**
  * ARCore viewfinder: a plain TextureView fed by the shared-camera session.
  * Center-crop fill matches the CameraX PreviewView behaviour.
  */
@@ -182,6 +213,7 @@ internal fun WallModeView(state: TraceUiState, viewModel: TraceViewModel) {
 internal fun ArCameraPreview(
     previewSize: Pair<Int, Int>?,
     onSurfaceReady: (SurfaceTexture, Int, Int) -> Unit,
+    onResized: (Int, Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     androidx.compose.ui.viewinterop.AndroidView(
@@ -200,7 +232,7 @@ internal fun ArCameraPreview(
                         texture: SurfaceTexture,
                         width: Int,
                         height: Int,
-                    ) = Unit
+                    ) = onResized(width, height)
 
                     override fun onSurfaceTextureDestroyed(texture: SurfaceTexture) = true
 
@@ -211,20 +243,7 @@ internal fun ArCameraPreview(
         update = { view ->
             val size = previewSize
             if (size != null && view.width > 0 && view.height > 0) {
-                val (bufferW, bufferH) = size
-                val scale = maxOf(
-                    view.width / bufferW.toFloat(),
-                    view.height / bufferH.toFloat(),
-                )
-                view.setTransform(
-                    Matrix().apply {
-                        setScale(scale, scale)
-                        postTranslate(
-                            (view.width - bufferW * scale) / 2f,
-                            (view.height - bufferH * scale) / 2f,
-                        )
-                    },
-                )
+                view.setTransform(viewfinderTransform(view, size.first, size.second))
             }
         },
         modifier = modifier,

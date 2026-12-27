@@ -53,6 +53,29 @@ object ArProjection {
         return Math.toDegrees(2.0 * atan2(twist.toDouble(), relative[3].toDouble())).toFloat()
     }
 
+    /**
+     * How far a far-away point straight ahead at [ref] has moved on screen at [cur], for a phone that
+     * only turned. Both are device-to-world rotation matrices (3x3, row-major, as SensorManager
+     * makes them). [focalPx] is the camera's focal length in screen pixels, and [quarterTurns] is
+     * the display rotation (Surface.ROTATION_*), because sensors don't turn with the screen.
+     */
+    fun turnDrift(ref: FloatArray, cur: FloatArray, focalPx: Float, quarterTurns: Int): AnchorDrift? {
+        require(ref.size == 9 && cur.size == 9)
+        // Current device axes seen from the reference ones: ref transposed times cur.
+        fun q(row: Int, col: Int) = (0 until 3).sumOf { (ref[it * 3 + row] * cur[it * 3 + col]).toDouble() }.toFloat()
+        val ahead = q(2, 2)
+        if (ahead <= 0.1f) return null // turned (almost) right away from it
+        val right = -q(2, 0) / ahead * focalPx
+        val down = q(2, 1) / ahead * focalPx
+        val clockwise = Math.toDegrees(atan2(-q(0, 1).toDouble(), q(0, 0).toDouble())).toFloat()
+        return when (quarterTurns) {
+            1 -> AnchorDrift(down, -right, clockwise)
+            2 -> AnchorDrift(-right, -down, clockwise)
+            3 -> AnchorDrift(-down, right, clockwise)
+            else -> AnchorDrift(right, down, clockwise)
+        }
+    }
+
     fun multiply(a: FloatArray, b: FloatArray): FloatArray {
         // Column-major 4x4, matching android.opengl.Matrix / ARCore Pose.toMatrix.
         val out = FloatArray(16)

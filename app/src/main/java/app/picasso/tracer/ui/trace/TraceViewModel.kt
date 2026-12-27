@@ -431,6 +431,8 @@ class TraceViewModel @Inject constructor(
     fun startCoreAnchor(activity: Activity, texture: SurfaceTexture, widthPx: Int, heightPx: Int) =
         arController.startCoreAnchor(activity, texture, widthPx, heightPx)
 
+    fun resizeCoreAnchor(rotation: Int, widthPx: Int, heightPx: Int) = arCore.resize(rotation, widthPx, heightPx)
+
     fun retryArCore(activity: Activity) = arController.retryArCore(activity)
 
     // --- Filters, Steps & Training Wheels ---
@@ -576,6 +578,10 @@ class TraceViewModel @Inject constructor(
 
     fun notifyRecordingFailed() {
         _uiState.update { it.copy(noticeRes = R.string.recording_failed) }
+    }
+
+    fun notifyNoRecordingInAr() {
+        _uiState.update { it.copy(noticeRes = R.string.recording_not_in_ar) }
     }
 
     fun clearNotice() {
