@@ -3,7 +3,11 @@ package app.picasso.tracer.ui.home
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.DefaultLifecycleObserver
@@ -26,22 +30,27 @@ fun AdBanner(
 ) {
     if (!visible) return
     val lifecycleOwner = LocalLifecycleOwner.current
+    val context = LocalContext.current
+    val bannerId = stringResource(R.string.admob_banner_id)
+    // One view, one request: AdMob refreshes the banner itself, so recomposing must not load again.
+    val adView = remember(context) {
+        AdView(context).apply {
+            setAdSize(AdSize.BANNER)
+            adUnitId = bannerId
+            loadAd(adRequest())
+        }
+    }
+    DisposableEffect(adView, lifecycleOwner) {
+        val observer = object : DefaultLifecycleObserver {
+            override fun onResume(owner: LifecycleOwner) = adView.resume()
+            override fun onPause(owner: LifecycleOwner) = adView.pause()
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    DisposableEffect(adView) { onDispose { adView.destroy() } }
     AndroidView(
-        factory = { ctx ->
-            AdView(ctx).apply {
-                setAdSize(AdSize.BANNER)
-                adUnitId = ctx.getString(R.string.admob_banner_id)
-                val observer = object : DefaultLifecycleObserver {
-                    override fun onResume(owner: LifecycleOwner) = resume()
-                    override fun onPause(owner: LifecycleOwner) = pause()
-                    override fun onDestroy(owner: LifecycleOwner) = destroy()
-                }
-                lifecycleOwner.lifecycle.addObserver(observer)
-                loadAd(adRequest())
-            }
-        },
-        update = { it.loadAd(adRequest()) },
-        onRelease = { it.destroy() },
+        factory = { adView },
         modifier = modifier
             .fillMaxWidth()
             .padding(vertical = 8.dp),
