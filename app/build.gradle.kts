@@ -50,7 +50,7 @@ android {
     signingConfigs {
         // Release signing comes from the environment so no secrets live in the repo.
         // Local dev builds stay unsigned; CI injects PICASSO_KEYSTORE_* secrets.
-        // One-time setup: see README "Play Store release signing".
+        // One-time setup: see docs/RELEASING.md.
         create("release") {
             val keystoreFile = System.getenv("PICASSO_KEYSTORE_FILE")
             if (!keystoreFile.isNullOrBlank()) {
