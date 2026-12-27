@@ -70,6 +70,11 @@
     <string name="new_project_defaults">New tracing defaults</string>
     <string name="default_opacity">Overlay opacity</string>
     <string name="settings_about">Camera stays on this device. No photos are taken without you asking.</string>
+    <string name="privacy_policy">Privacy policy</string>
+    <string name="privacy_policy_url" translatable="false">https://github.com/alekslime/Picasso/blob/main/PRIVACY.md</string>
+    <string name="privacy_policy_failed">Couldn\'t open the privacy policy</string>
+    <string name="ad_choices">Ad privacy choices</string>
+    <string name="ad_choices_failed">Couldn\'t open the ad choices. Try again later.</string>
     <string name="crash_report_available">A crash report from an earlier session is saved on this device.</string>
     <string name="crash_report_view">View crash log</string>
     <string name="crash_report_title">Crash log</string>

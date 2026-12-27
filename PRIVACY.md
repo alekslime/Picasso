@@ -32,7 +32,8 @@ The free version shows banner ads outside the camera screen via AdMob.
 AdMob may collect device identifiers (such as the advertising ID) and coarse
 location to serve and measure ads, governed by
 [Google's Privacy Policy](https://policies.google.com/privacy). In regions
-requiring consent, a consent form appears on first launch. Buying Picasso Pro
+requiring consent, a consent form appears on first launch, and you can change
+your answer later under Settings → Ad privacy choices. Buying Picasso Pro
 removes ads entirely.
 
 ## Purchases

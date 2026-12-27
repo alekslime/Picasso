@@ -43,6 +43,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.platform.LocalUriHandler
 import app.picasso.tracer.ui.home.AdBanner
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -67,6 +68,8 @@ fun SettingsScreen(
     val errorRes by viewModel.errorRes.collectAsState()
     val proPrice by viewModel.proPrice.collectAsState()
     val adsReady by viewModel.adsReady.collectAsState()
+    val privacyOptionsRequired by viewModel.privacyOptionsRequired.collectAsState()
+    val uriHandler = LocalUriHandler.current
     val snackbar = remember { SnackbarHostState() }
     val context = LocalContext.current
     // Strings come from LocalResources so they follow configuration changes (e.g. language).
@@ -197,6 +200,19 @@ fun SettingsScreen(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                Spacer(Modifier.height(4.dp))
+                val policyUrl = stringResource(R.string.privacy_policy_url)
+                TextButton(onClick = {
+                    // Throws when the phone has no browser.
+                    runCatching { uriHandler.openUri(policyUrl) }.onFailure { viewModel.privacyPolicyFailed() }
+                }) {
+                    Text(stringResource(R.string.privacy_policy))
+                }
+                if (privacyOptionsRequired && !settings.proUnlocked) {
+                    TextButton(onClick = { activity?.let { viewModel.showPrivacyOptions(it) } }) {
+                        Text(stringResource(R.string.ad_choices))
+                    }
+                }
                 if (hasCrashReport) {
                     Spacer(Modifier.height(12.dp))
                     Text(

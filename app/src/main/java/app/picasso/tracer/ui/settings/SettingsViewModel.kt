@@ -28,6 +28,16 @@ class SettingsViewModel @Inject constructor(
 
     val adsReady: StateFlow<Boolean> = ads.ready
 
+    val privacyOptionsRequired: StateFlow<Boolean> = ads.privacyOptionsRequired
+
+    fun showPrivacyOptions(activity: Activity) {
+        ads.showPrivacyOptions(activity) { _errorRes.value = R.string.ad_choices_failed }
+    }
+
+    fun privacyPolicyFailed() {
+        _errorRes.value = R.string.privacy_policy_failed
+    }
+
     fun ensureAdsConsent(activity: Activity) {
         ads.ensureConsent(activity)
     }
