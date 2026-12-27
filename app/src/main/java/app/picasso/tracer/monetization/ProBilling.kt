@@ -33,6 +33,8 @@ import kotlin.coroutines.resume
 sealed interface ProEvent {
     data object Purchased : ProEvent
     data object Restored : ProEvent
+    /** The user asked to restore, and Play says this account does not own Pro. */
+    data object NothingToRestore : ProEvent
     data object Cancelled : ProEvent
     data object Failed : ProEvent
     data object Unavailable : ProEvent
@@ -62,11 +64,14 @@ class ProBilling @Inject constructor(
     fun productId(): String =
         context.getString(app.picasso.tracer.R.string.pro_product_id)
 
-    /** Connects (idempotent) and restores Pro from already-owned purchases. */
+    /**
+     * Connects (idempotent) and syncs Pro from already-owned purchases. Runs on its own when a
+     * screen opens, so it says nothing: a missing Play Store only matters once the user buys or restores.
+     */
     fun connect() {
         val existing = client
         if (existing != null && existing.isReady) {
-            scope.launch { restore() }
+            scope.launch { syncOwned() }
             return
         }
         // Already connecting: that connection restores when it's up.
@@ -74,9 +79,7 @@ class ProBilling @Inject constructor(
         newClient().startConnection(object : BillingClientStateListener {
             override fun onBillingSetupFinished(result: BillingResult) {
                 if (result.responseCode == BillingClient.BillingResponseCode.OK) {
-                    scope.launch { restore() }
-                } else {
-                    _events.tryEmit(ProEvent.Unavailable)
+                    scope.launch { syncOwned() }
                 }
             }
 
@@ -117,21 +120,34 @@ class ProBilling @Inject constructor(
         }
     }
 
+    /** The user tapped Restore: always answers with an event, whatever Play says. */
+    fun restore() {
+        scope.launch {
+            if (client?.isReady != true) connectAndAwait()
+            _events.emit(
+                when (syncOwned()) {
+                    true -> ProEvent.Restored
+                    false -> ProEvent.NothingToRestore
+                    null -> ProEvent.Unavailable
+                },
+            )
+        }
+    }
+
     /**
      * Syncs Pro with what Play says is owned: unlocks it, finishes any acknowledgement that never
      * went through (Play refunds purchases left unacknowledged for three days), and locks it again
-     * after a refund. When Play can't be asked, the current state stays.
+     * after a refund. When Play can't be asked, the current state stays and this returns null.
      */
-    fun restore() {
-        scope.launch {
-            val purchases = queryPurchases()
-            val owned = ownsPro(purchases?.map { it.toOwned() }, productId()) ?: return@launch
-            settings.setProUnlocked(owned)
-            if (owned) {
-                _events.emit(ProEvent.Restored)
-                purchases.orEmpty().filter { it.isPaidPro() }.forEach { acknowledgeIfNeeded(it) }
-            }
+    private suspend fun syncOwned(): Boolean? {
+        val purchases = queryPurchases()
+        val owned = ownsPro(purchases?.map { it.toOwned() }, productId()) ?: return null
+        settings.setProUnlocked(owned)
+        if (owned) {
+            // Acknowledging can retry for a while; the answer doesn't wait for it.
+            scope.launch { purchases.orEmpty().filter { it.isPaidPro() }.forEach { acknowledgeIfNeeded(it) } }
         }
+        return owned
     }
 
     override fun onPurchasesUpdated(result: BillingResult, purchases: List<Purchase>?) {

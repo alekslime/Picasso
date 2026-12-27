@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Monetization setup (see docs/MONETIZATION.md). The AdMob IDs and the Google sign-in
-         client ID are not here: app/build.gradle.kts sets them per build type, from the
-         PICASSO_ADMOB_APP_ID, PICASSO_ADMOB_BANNER_ID and PICASSO_GOOGLE_WEB_CLIENT_ID
+    <!-- Monetization setup (see docs/MONETIZATION.md). The AdMob IDs
+         are not here: app/build.gradle.kts sets them per build type, from the
+         PICASSO_ADMOB_APP_ID and PICASSO_ADMOB_BANNER_ID
          environment variables (or Gradle properties). -->
 
     <!-- One-time Pro product created in Play Console → Monetize → Products. -->

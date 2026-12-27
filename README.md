@@ -92,7 +92,9 @@
 <h3><img src="assets/readme/icon-capture.svg" height="24" align="absmiddle" alt=""> Capture</h3>
 
 - Video recording with optional audio
-- Timelapse frames every 5, 10 or 30 seconds
+- Timelapse video at 2x to 64x, with its length shown before you save
+- Interval photos every 5, 10 or 30 seconds
+- Camera zoom, and a focus and exposure lock
 - Before/after image saved to your gallery
 - Wall mode: a full-screen reference for projectors and TVs
 
@@ -126,7 +128,7 @@ full image, values, outline, guides only, and finally nothing.
   <tr>
     <td align="center" width="33%"><img src="assets/readme/drag.gif" width="270" alt="Overlay dragged, pinched and rotated onto the paper with two fingers"><br><sub><b>Drag, pinch, rotate</b><br>Two fingers put it in place</sub></td>
     <td align="center" width="33%"><img src="assets/readme/layers.gif" width="270" alt="Reference layers stacking and swapping"><br><sub><b>Layers</b><br>Stack and swap references</sub></td>
-    <td align="center" width="33%"><img src="assets/readme/timelapse.gif" width="270" alt="Timelapse saving a frame every few seconds while the drawing grows"><br><sub><b>Timelapse</b><br>A still every 5, 10 or 30 seconds</sub></td>
+    <td align="center" width="33%"><img src="assets/readme/timelapse.gif" width="270" alt="Timelapse saving a frame every few seconds while the drawing grows"><br><sub><b>Interval photos</b><br>A still every 5, 10 or 30 seconds</sub></td>
   </tr>
   <tr>
     <td align="center" width="33%"><img src="assets/readme/before-after.gif" width="270" alt="One tap saving the reference and the drawing side by side to the gallery"><br><sub><b>Before / After</b><br>One tap saves reference | drawing</sub></td>
@@ -181,11 +183,10 @@ delete the tracings on a real phone):
 ```
 
 The **pro** edition is a test/sideload build: package `app.picasso.tracer.pro`, Pro unlocked, no ads.
-It installs next to the base app. Google sign-in only works in it once an Android OAuth client for the
-`.pro` package ID and your signing key's SHA-1 exists in the same Google Cloud project.
+It installs next to the base app.
 
 Needs **JDK 17** and **Android SDK 36**. The app builds and runs without any API
-keys: ads, billing and sign-in degrade gracefully until you configure them.
+keys: ads and billing degrade gracefully until you configure them.
 
 **Built with** Jetpack Compose · Material 3 · CameraX · ARCore · Room · DataStore · Hilt
 
@@ -197,14 +198,14 @@ app/src/main/java/app/picasso/tracer/
 ├── ui/
 │   ├── home/          library and home screen
 │   ├── trace/         camera, dock, tools sheet, overlay, guides
-│   ├── settings/      theme, account, Pro, defaults
+│   ├── settings/      theme, Pro, defaults
 │   ├── nav/           navigation
 │   └── theme/         colors, type, theme
 ├── camera/            CameraX, ARCore anchor, motion tracking
 ├── filters/           GPU and bitmap filters, step generator
 ├── data/              Room database, image store, settings
 ├── domain/            models and repository interfaces
-├── monetization/      ads, billing, Google sign-in
+├── monetization/      ads, billing
 ├── widget/            home-screen widget
 └── di/                Hilt modules
 ```
@@ -247,7 +248,7 @@ data first, so don't run it on a device with tracings you want to keep.
 <summary><b>More docs</b></summary>
 
 - [Releasing and Play Store signing](docs/RELEASING.md)
-- [Ads, billing and sign-in setup](docs/MONETIZATION.md)
+- [Ads and billing setup](docs/MONETIZATION.md)
 - [Privacy policy](PRIVACY.md)
 
 </details>

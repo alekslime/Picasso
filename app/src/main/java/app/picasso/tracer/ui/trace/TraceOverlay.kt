@@ -78,7 +78,8 @@ internal fun TraceOverlayStack(state: TraceUiState, viewModel: TraceViewModel) {
                         val lines = if (outline) state.lineColor else LineColor.DARK
                         OverlayImage(
                             content = content,
-                            transform = viewModel.effectiveTransform(state),
+                            transform = state.transform,
+                            anchor = { viewModel.effectiveTransform(state, it) },
                             opacity = entry.opacity,
                             locked = state.locked,
                             animationKey = state.placementTick,
@@ -95,7 +96,8 @@ internal fun TraceOverlayStack(state: TraceUiState, viewModel: TraceViewModel) {
                     StackOverlay(
                         entry = entry,
                         processed = state.stackBitmaps[entry.key],
-                        transform = viewModel.effectiveTransform(state, entry.transform),
+                        transform = entry.transform,
+                        anchor = { viewModel.effectiveTransform(state, it) },
                         brightness = state.brightness,
                         contrast = state.contrast,
                         lineColor = state.lineColor,
@@ -121,7 +123,8 @@ internal fun WallModeView(state: TraceUiState, viewModel: TraceViewModel) {
         state.project?.let { project ->
             OverlayImage(
                 content = OverlayContent.FileImage(File(state.activeImagePath ?: project.imagePath)),
-                transform = viewModel.effectiveTransform(state),
+                transform = state.transform,
+                anchor = { viewModel.effectiveTransform(state, it) },
                 opacity = 1f,
                 locked = false,
                 colorFilter = remember(state.filter, state.brightness, state.contrast) {

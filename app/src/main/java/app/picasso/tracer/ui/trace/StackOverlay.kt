@@ -21,6 +21,7 @@ fun StackOverlay(
     contrast: Float,
     lineColor: LineColor,
     animationKey: Int,
+    anchor: (OverlayTransform) -> OverlayTransform,
 ) {
     val content = if (entry.filter.needsBitmap()) {
         // Edges and posterize need a bitmap; draw nothing until it is ready rather than flash the raw image.
@@ -39,6 +40,7 @@ fun StackOverlay(
             val lines = if (entry.filter == TraceFilter.EDGES) lineColor else LineColor.DARK
             GpuFilters.colorFilterFor(entry.filter, brightness, contrast, lines)
         },
-        onGesture = { _, _, _ -> },
+        onGesture = { _, _, _, _ -> },
+        anchor = anchor,
     )
 }

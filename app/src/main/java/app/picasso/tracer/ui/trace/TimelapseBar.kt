@@ -41,7 +41,7 @@ import app.picasso.tracer.R
 import app.picasso.tracer.ui.theme.PicassoOchre
 
 /**
- * Timelapse frames: stills every N seconds to Pictures/Picasso while on.
+ * Interval photos: stills every N seconds to Pictures/Picasso while on.
  * Minimal by design — stitch the frames into a video anywhere.
  */
 @Composable

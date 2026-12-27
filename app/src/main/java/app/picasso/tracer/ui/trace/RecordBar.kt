@@ -8,6 +8,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -31,6 +33,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import app.picasso.tracer.R
@@ -40,6 +43,7 @@ import app.picasso.tracer.ui.theme.PicassoInk
 import app.picasso.tracer.ui.theme.PicassoOchre
 import app.picasso.tracer.ui.theme.PicassoPaper
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun RecordBar(
     recording: Boolean,
@@ -81,7 +85,10 @@ fun RecordBar(
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurface,
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 RecordingSpeed.entries.forEach { option ->
                     PicassoFilterChip(
                         selected = speed == option,
@@ -92,7 +99,10 @@ fun RecordBar(
             }
             if (speed.isSpedUp) {
                 Text(
-                    stringResource(R.string.recording_speed_hint),
+                    stringResource(
+                        R.string.recording_speed_hint,
+                        videoLength(LocalResources.current, speed.outputDurationMs(3_600_000)),
+                    ),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -151,7 +161,8 @@ fun ProcessingPill(modifier: Modifier = Modifier) {
 }
 
 /**
- * Persistent recording indicator pinned above the panel: pulsing dot plus elapsed time.
+ * Persistent recording indicator pinned above the panel: pulsing dot, elapsed time and, for a
+ * timelapse, how long the finished video would be.
  * Tapping it stops the recording, so REC state survives panel scrolling.
  * Figma REC pill: deep red Surface pill, mono Paper readout.
  */
@@ -187,7 +198,13 @@ fun RecordingPill(
             )
             Spacer(Modifier.width(8.dp))
             Text(
-                "REC  ${formatElapsed(elapsedSec)}" + if (speed.isSpedUp) "  ${speed.label}" else "",
+                "REC  ${formatElapsed(elapsedSec)}" +
+                    // What the drawing so far comes to once sped up.
+                    if (speed.isSpedUp) {
+                        "  →  ${formatElapsed(shownSeconds(speed.outputDurationMs(elapsedSec * 1_000)))}"
+                    } else {
+                        ""
+                    },
                 style = MaterialTheme.typography.labelMedium,
                 color = PicassoPaper,
             )

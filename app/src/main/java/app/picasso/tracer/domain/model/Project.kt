@@ -19,4 +19,8 @@ data class Project(
     val baseVisible: Boolean = true,
     /** Labels for grouping projects on Home; see [Tags]. */
     val tags: List<String> = emptyList(),
+    /** Light tuning of the reference: -1..1, 0 is unchanged. */
+    val brightness: Float = 0f,
+    /** Light tuning of the reference: 1 is unchanged. */
+    val contrast: Float = 1f,
 )

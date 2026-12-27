@@ -18,10 +18,6 @@ interface SettingsRepository {
 
     suspend fun setTutorialCompleted()
 
-    suspend fun setAccount(email: String, name: String)
-
-    suspend fun clearAccount()
-
     suspend fun setProUnlocked(unlocked: Boolean)
 
     /** Remembers the training wheels level; null turns training wheels off. */

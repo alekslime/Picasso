@@ -8,10 +8,8 @@ import app.picasso.tracer.domain.model.PicassoSettings
 import app.picasso.tracer.domain.model.ThemeMode
 import app.picasso.tracer.domain.repository.SettingsRepository
 import app.picasso.tracer.monetization.Ads
-import app.picasso.tracer.monetization.GoogleAuth
 import app.picasso.tracer.monetization.ProBilling
 import app.picasso.tracer.monetization.ProEvent
-import app.picasso.tracer.monetization.SignInResult
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -24,7 +22,6 @@ import javax.inject.Inject
 @HiltViewModel
 class SettingsViewModel @Inject constructor(
     private val repository: SettingsRepository,
-    private val googleAuth: GoogleAuth,
     private val proBilling: ProBilling,
     val ads: Ads,
 ) : ViewModel() {
@@ -42,6 +39,7 @@ class SettingsViewModel @Inject constructor(
                 when (event) {
                     ProEvent.Purchased -> _errorRes.value = R.string.pro_welcome
                     ProEvent.Restored -> _errorRes.value = R.string.pro_restored
+                    ProEvent.NothingToRestore -> _errorRes.value = R.string.pro_nothing_to_restore
                     ProEvent.Failed -> _errorRes.value = R.string.pro_failed
                     ProEvent.Unavailable -> _errorRes.value = R.string.pro_unavailable
                     ProEvent.Cancelled -> Unit
@@ -86,37 +84,5 @@ class SettingsViewModel @Inject constructor(
 
     fun setDefaultGrid(rows: Int, cols: Int) {
         viewModelScope.launch { repository.setDefaultGrid(rows, cols) }
-    }
-
-    fun signIn(activity: Activity) {
-        viewModelScope.launch {
-            when (val result = googleAuth.signIn(activity)) {
-                is SignInResult.SignedIn -> {
-                    repository.setAccount(result.account.email, result.account.name)
-                }
-                SignInResult.NotConfigured -> _errorRes.value = R.string.sign_in_not_configured
-                SignInResult.Failed -> _errorRes.value = R.string.sign_in_failed
-                SignInResult.Cancelled -> Unit
-            }
-        }
-    }
-
-    fun signOut() {
-        viewModelScope.launch {
-            googleAuth.signOut()
-            repository.clearAccount()
-        }
-    }
-
-    /**
-     * Account deletion (Play requirement for apps with login). The account is
-     * local-only, so this erases the stored profile; tracings stay on the
-     * device as files until the user clears app data (stated in the policy).
-     */
-    fun deleteAccount() {
-        viewModelScope.launch {
-            googleAuth.signOut()
-            repository.clearAccount()
-        }
     }
 }

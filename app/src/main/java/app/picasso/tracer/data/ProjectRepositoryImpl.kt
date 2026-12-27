@@ -174,6 +174,8 @@ fun ProjectEntity.toDomain(): Project = Project(
     favorite = favorite,
     baseVisible = baseVisible,
     tags = Tags.decode(tags),
+    brightness = brightness,
+    contrast = contrast,
 )
 
 fun Project.toEntity(updatedAt: Long): ProjectEntity = ProjectEntity(
@@ -198,4 +200,6 @@ fun Project.toEntity(updatedAt: Long): ProjectEntity = ProjectEntity(
     favorite = favorite,
     baseVisible = baseVisible,
     tags = Tags.encode(tags),
+    brightness = brightness,
+    contrast = contrast,
 )

@@ -11,10 +11,6 @@
 # Google Play Billing
 -keep class com.android.billingclient.api.** { *; }
 
-# Credential Manager & Google Identity
--keep class androidx.credentials.** { *; }
--keep class com.google.android.libraries.identity.googleid.** { *; }
-
 # Strip debug/verbose logs in release builds
 -assumenosideeffects class android.util.Log {
     public static boolean isLoggable(java.lang.String, int);

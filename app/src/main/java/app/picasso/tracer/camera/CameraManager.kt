@@ -1,5 +1,16 @@
 package app.picasso.tracer.camera
 
+import kotlin.coroutines.resume
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.delay
+import androidx.camera.core.SurfaceOrientedMeteringPointFactory
+import androidx.camera.core.FocusMeteringAction
+import androidx.camera.camera2.interop.ExperimentalCamera2Interop
+import androidx.camera.camera2.interop.CaptureRequestOptions
+import androidx.camera.camera2.interop.Camera2CameraControl
+import androidx.annotation.OptIn
+import android.hardware.camera2.CaptureRequest
 import android.Manifest
 import android.content.ContentValues
 import android.content.Context
@@ -72,7 +83,14 @@ class CameraManager @Inject constructor(
                 videoCapture,
                 imageCapture,
             )
-            _state.update { it.copy(error = null) }
+            val zoom = camera?.cameraInfo?.zoomState?.value
+            _state.update {
+                it.copy(
+                    error = null,
+                    minZoom = zoom?.minZoomRatio ?: 1f,
+                    maxZoom = (zoom?.maxZoomRatio ?: 1f).coerceAtMost(MAX_USEFUL_ZOOM),
+                )
+            }
         } catch (e: Exception) {
             _state.update { it.copy(error = e.message ?: e.javaClass.simpleName) }
         }
@@ -85,6 +103,54 @@ class CameraManager @Inject constructor(
         _state.update { it.copy(torchOn = on) }
     }
 
+    fun setZoom(ratio: Float) {
+        val cam = camera ?: return
+        val range = _state.value
+        if (range.maxZoom <= range.minZoom) return
+        cam.cameraControl.setZoomRatio(ratio.coerceIn(range.minZoom, range.maxZoom))
+    }
+
+    /**
+     * Focuses on the middle of the picture, lets the exposure settle there, then holds focus,
+     * exposure and white balance until [unlockFocus]. Cameras without autofocus only hold the light.
+     */
+    @OptIn(ExperimentalCamera2Interop::class)
+    suspend fun lockFocus() {
+        val cam = camera ?: return
+        val interop = Camera2CameraControl.from(cam.cameraControl)
+        // An earlier lock would keep the exposure from being measured again.
+        interop.clearCaptureRequestOptions()
+        val center = SurfaceOrientedMeteringPointFactory(1f, 1f).createPoint(0.5f, 0.5f)
+        val action = FocusMeteringAction.Builder(
+            center,
+            FocusMeteringAction.FLAG_AF or FocusMeteringAction.FLAG_AE or FocusMeteringAction.FLAG_AWB,
+        ).disableAutoCancel().build()
+        withTimeoutOrNull(FOCUS_TIMEOUT_MS) {
+            suspendCancellableCoroutine { cont ->
+                // Finished either way: a camera that can't focus can still hold its exposure.
+                cam.cameraControl.startFocusAndMetering(action).addListener(
+                    { if (cont.isActive) cont.resume(Unit) },
+                    ContextCompat.getMainExecutor(context),
+                )
+            }
+        }
+        delay(EXPOSURE_SETTLE_MS)
+        if (camera !== cam) return
+        interop.setCaptureRequestOptions(
+            CaptureRequestOptions.Builder()
+                .setCaptureRequestOption(CaptureRequest.CONTROL_AE_LOCK, true)
+                .setCaptureRequestOption(CaptureRequest.CONTROL_AWB_LOCK, true)
+                .build(),
+        )
+    }
+
+    @OptIn(ExperimentalCamera2Interop::class)
+    fun unlockFocus() {
+        val cam = camera ?: return
+        Camera2CameraControl.from(cam.cameraControl).clearCaptureRequestOptions()
+        cam.cameraControl.cancelFocusAndMetering()
+    }
+
     /**
      * Records the session. By default straight to Movies/Picasso in the MediaStore; when [outputFile]
      * is given, to that private file instead (the caller then moves it on, e.g. after a speed-up).
@@ -93,7 +159,7 @@ class CameraManager @Inject constructor(
     fun startRecording(
         fileName: String,
         withAudio: Boolean,
-        onSaved: (Uri) -> Unit,
+        onSaved: (uri: Uri, recordedMs: Long) -> Unit,
         onError: () -> Unit,
         outputFile: File? = null,
     ) {
@@ -136,7 +202,17 @@ class CameraManager @Inject constructor(
                         is VideoRecordEvent.Finalize -> {
                             _state.update { it.copy(recording = false) }
                             recording = null
-                            if (!event.hasError()) onSaved(event.outputResults.outputUri) else onError()
+                            // Leaving the app stops the camera mid-recording; the file up to then is fine.
+                            val usable = !event.hasError() ||
+                                event.error == VideoRecordEvent.Finalize.ERROR_SOURCE_INACTIVE
+                            if (usable) {
+                                onSaved(
+                                    event.outputResults.outputUri,
+                                    event.recordingStats.recordedDurationNanos / 1_000_000,
+                                )
+                            } else {
+                                onError()
+                            }
                         }
                     }
                 }
@@ -208,8 +284,16 @@ class CameraManager @Inject constructor(
 
     fun unbind() {
         stopRecording()
+        runCatching { unlockFocus() }
         runCatching { preview.setSurfaceProvider(null) }
         runCatching { provider?.unbindAll() }
         camera = null
+    }
+
+    private companion object {
+        const val FOCUS_TIMEOUT_MS = 3_000L
+
+        /** Auto exposure needs a moment on the new spot before it is worth holding. */
+        const val EXPOSURE_SETTLE_MS = 600L
     }
 }

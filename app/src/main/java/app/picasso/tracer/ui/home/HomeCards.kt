@@ -269,10 +269,13 @@ internal fun ProjectCard(
                         .fillMaxWidth()
                         .aspectRatio(4f / 3f),
                 )
-                FilterBadge(
-                    project.filter,
-                    Modifier.align(Alignment.TopStart).padding(8.dp),
-                )
+                // Only worth covering the artwork for when it says something.
+                if (project.filter != TraceFilter.ORIGINAL) {
+                    FilterBadge(
+                        project.filter,
+                        Modifier.align(Alignment.TopStart).padding(8.dp),
+                    )
+                }
             }
             Row(
                 modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 4.dp),

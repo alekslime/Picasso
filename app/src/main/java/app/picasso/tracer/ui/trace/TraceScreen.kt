@@ -176,6 +176,7 @@ fun TraceScreen(
     var showAudioDialog by remember { mutableStateOf(false) }
     val haptics = LocalHapticFeedback.current
 
+    var zoomOpen by remember { mutableStateOf(false) }
     var toolsOpen by remember { mutableStateOf(false) }
     val dockOpacity = state.activeLayer?.opacity ?: state.opacity
 
@@ -188,10 +189,10 @@ fun TraceScreen(
     var focused by remember { mutableStateOf(false) }
     LaunchedEffect(
         state.locked, wakeTick, toolsOpen, dockOpacity, state.torchOn, state.showTutorial,
-        cameraState.recording, state.placementTick,
+        cameraState.recording, state.placementTick, zoomOpen, state.focusLocked, state.strobeOn,
     ) {
         focused = false
-        if (state.locked && !toolsOpen && !state.showTutorial && !touchExploration) {
+        if (state.locked && !toolsOpen && !zoomOpen && !state.showTutorial && !touchExploration) {
             delay(FOCUS_DELAY_MS)
             focused = true
         }
@@ -234,7 +235,11 @@ fun TraceScreen(
                     noticeRes == R.string.timelapse_video_unchanged
             }
             val result = snackbar.showSnackbar(
-                message = resources.getString(noticeRes),
+                message = if (noticeRes == R.string.timelapse_video_saved) {
+                    resources.getString(noticeRes, videoLength(resources, state.savedVideoMs))
+                } else {
+                    resources.getString(noticeRes)
+                },
                 actionLabel = when {
                     savedVideo != null -> resources.getString(R.string.share)
                     noticeRes == R.string.view_reset -> resources.getString(R.string.undo)
@@ -339,6 +344,7 @@ fun TraceScreen(
                         val observer = LifecycleEventObserver { _, event ->
                             if (event == Lifecycle.Event.ON_RESUME) {
                                 activity?.let { viewModel.retryArCore(it) }
+                                viewModel.restoreCameraControls()
                             }
                         }
                         lifecycleOwner.lifecycle.addObserver(observer)
@@ -423,6 +429,30 @@ fun TraceScreen(
                         )
                     }
 
+                    // Not while a card or the corner handles need the room.
+                    if (chromeShown && !state.showTutorial && !state.editingCorners) {
+                        CameraRail(
+                            zoom = state.cameraZoom.takeIf { !coreCamera && cameraState.maxZoom > cameraState.minZoom },
+                            zoomOpen = zoomOpen,
+                            focusLocked = state.focusLocked.takeIf { !coreCamera },
+                            comparing = state.strobeOn,
+                            onZoom = { zoomOpen = !zoomOpen },
+                            onFocusLock = {
+                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                viewModel.toggleFocusLock()
+                            },
+                            onPerspective = {
+                                zoomOpen = false
+                                viewModel.startCornerEditing()
+                            },
+                            onCompare = viewModel::toggleStrobe,
+                            modifier = Modifier
+                                .align(Alignment.CenterEnd)
+                                .padding(end = 4.dp)
+                                .graphicsLayer { alpha = chromeAlpha },
+                        )
+                    }
+
                     if (cameraState.recording) {
                         RecordingPill(
                             elapsedSec = recordingElapsedSec,
@@ -450,6 +480,14 @@ fun TraceScreen(
                             LessHelpCard(
                                 onLessHelp = viewModel::lessHelp,
                                 onDismiss = viewModel::dismissHelpSuggestion,
+                            )
+                        }
+                        if (zoomOpen && !coreCamera) {
+                            ZoomPill(
+                                zoom = state.cameraZoom,
+                                min = cameraState.minZoom,
+                                max = cameraState.maxZoom,
+                                onZoom = viewModel::setCameraZoom,
                             )
                         }
                         if (state.editingCorners) {
@@ -560,8 +598,30 @@ fun TraceScreen(
                             PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
                         )
                     },
-                    onToggleAnchor = { activity?.let { viewModel.toggleAnchorMode(it) } },
+                    onToggleAnchor = {
+                        // The Pro sheet takes the Tools sheet's place instead of stacking on it.
+                        if (!state.proUnlocked && state.overlayMode != OverlayMode.AR) toolsOpen = false
+                        activity?.let { viewModel.toggleAnchorMode(it) }
+                    },
                     onRecordToggle = ::onRecordToggle,
+                )
+            }
+
+            state.pendingTimelapse?.let { pending ->
+                TimelapseSheet(
+                    recordedMs = pending.recordedMs,
+                    speed = state.recordingSpeed,
+                    onSpeed = viewModel::setRecordingSpeed,
+                    onSave = viewModel::exportTimelapse,
+                    onDiscard = viewModel::discardTimelapse,
+                )
+            }
+
+            if (state.showPro) {
+                ProSheet(
+                    price = state.proPrice,
+                    onBuy = { activity?.let { viewModel.buyPro(it) } },
+                    onDismiss = viewModel::hidePro,
                 )
             }
 

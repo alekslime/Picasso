@@ -10,7 +10,7 @@ class RecordingSpeedTest {
 
     @Test
     fun `factors and labels`() {
-        assertEquals(listOf(1, 8, 16, 32), RecordingSpeed.entries.map { it.factor })
+        assertEquals(listOf(1, 2, 4, 8, 16, 32, 64), RecordingSpeed.entries.map { it.factor })
         assertEquals("32x", RecordingSpeed.X32.label)
         assertEquals("1x", RecordingSpeed.NORMAL.label)
     }
@@ -20,6 +20,11 @@ class RecordingSpeedTest {
         assertFalse(RecordingSpeed.NORMAL.isSpedUp)
         assertTrue(RecordingSpeed.X8.isSpedUp)
         assertTrue(RecordingSpeed.X32.isSpedUp)
+    }
+
+    @Test
+    fun `timelapse speeds leave out real time`() {
+        assertEquals(listOf("2x", "4x", "8x", "16x", "32x", "64x"), RecordingSpeed.TIMELAPSE.map { it.label })
     }
 
     @Test

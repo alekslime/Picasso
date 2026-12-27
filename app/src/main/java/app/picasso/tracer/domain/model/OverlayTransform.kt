@@ -1,9 +1,10 @@
 package app.picasso.tracer.domain.model
 
 /**
- * Position of the reference overlay in screen pixels, plus scale/rotation/flips and the corner
- * warp that corrects perspective. Pure value type: all math lives here so it is unit-testable
- * without Android.
+ * Placement of the reference overlay: offset from the centre, scale/rotation/flips and the corner
+ * warp that corrects perspective. Stored offsets are fractions of the view's shorter side, so a
+ * placement survives rotation and other screen sizes; [inPixels] turns them into pixels for drawing.
+ * Pure value type: all math lives here so it is unit-testable without Android.
  */
 data class OverlayTransform(
     val offsetX: Float = 0f,
@@ -22,13 +23,36 @@ data class OverlayTransform(
         fun initial() = OverlayTransform()
     }
 
-    /** Applies one gesture frame; zoom multiplies, rotation adds, pan translates. */
-    fun applyGesture(panX: Float, panY: Float, zoom: Float, rotationDelta: Float): OverlayTransform {
+    /** The same placement with offsets in pixels, for a view whose shorter side is [unitPx]. */
+    fun inPixels(unitPx: Float): OverlayTransform = copy(offsetX = offsetX * unitPx, offsetY = offsetY * unitPx)
+
+    /**
+     * Applies one gesture frame; zoom multiplies, rotation adds, pan translates. Zoom and rotation
+     * happen about ([pivotX], [pivotY]), the point between the fingers measured from the view's
+     * centre, so what is under the fingers stays there. By default that is the image's own centre.
+     * Pan and pivot use the same unit as the offsets.
+     */
+    fun applyGesture(
+        panX: Float,
+        panY: Float,
+        zoom: Float,
+        rotationDelta: Float,
+        pivotX: Float = offsetX,
+        pivotY: Float = offsetY,
+    ): OverlayTransform {
         if (zoom <= 0f || zoom.isNaN()) return copy(offsetX = offsetX + panX, offsetY = offsetY + panY)
+        val nextScale = (scale * zoom).coerceIn(MIN_SCALE, MAX_SCALE)
+        // The zoom that really happened: at the scale limits the image must not keep sliding.
+        val applied = nextScale / scale
+        val rad = Math.toRadians(rotationDelta.toDouble())
+        val cos = kotlin.math.cos(rad).toFloat()
+        val sin = kotlin.math.sin(rad).toFloat()
+        val dx = (offsetX - pivotX) * applied
+        val dy = (offsetY - pivotY) * applied
         return copy(
-            offsetX = offsetX + panX,
-            offsetY = offsetY + panY,
-            scale = (scale * zoom).coerceIn(MIN_SCALE, MAX_SCALE),
+            offsetX = pivotX + dx * cos - dy * sin + panX,
+            offsetY = pivotY + dx * sin + dy * cos + panY,
+            scale = nextScale,
             rotationDeg = normalizeDegrees(rotationDeg + rotationDelta),
         )
     }

@@ -39,6 +39,7 @@ internal class CaptureController(
 ) {
     private var tickerJob: Job? = null
     private var timelapseJob: Job? = null
+    private var closed = false
 
     // Separate from uiState on purpose: ticking every second must not trip auto-save.
     private val _recordingElapsedSec = MutableStateFlow(0L)
@@ -147,7 +148,7 @@ internal class CaptureController(
             cameraManager.startRecording(
                 fileName = "Picasso-$stamp.mp4",
                 withAudio = withAudio,
-                onSaved = { uri ->
+                onSaved = { uri, _ ->
                     uiState.update { it.copy(noticeRes = R.string.recording_saved, savedVideo = uri) }
                 },
                 onError = {
@@ -156,33 +157,53 @@ internal class CaptureController(
             )
             return
         }
-        // Timelapse: record 1x into a private file (no audio, it would be sped into noise), then
-        // the app-scoped exporter speeds it up and files it, even if this screen is left meanwhile.
+        // Timelapse: record 1x into a private file (no audio, it would be sped into noise). Once it
+        // stops, the user picks the speed; leaving the screen first saves it at the current one.
         val source = recordingExporter.newSourceFile(stamp)
-        val displayName = "Picasso-timelapse-$stamp-${speed.label}.mp4"
         cameraManager.startRecording(
-            fileName = displayName,
+            fileName = source.name,
             withAudio = false,
             outputFile = source,
-            onSaved = {
-                recordingExporter.export(source, speed, displayName) { outcome, uri ->
-                    uiState.update {
-                        it.copy(
-                            savedVideo = uri ?: it.savedVideo,
-                            noticeRes = when (outcome) {
-                                RecordingExporter.Outcome.SPED_UP -> R.string.timelapse_video_saved
-                                RecordingExporter.Outcome.SAVED_UNCHANGED -> R.string.timelapse_video_unchanged
-                                RecordingExporter.Outcome.FAILED -> R.string.recording_failed
-                            },
-                        )
-                    }
-                }
+            onSaved = { _, recordedMs ->
+                uiState.update { it.copy(pendingTimelapse = PendingTimelapse(source, stamp, recordedMs)) }
+                if (closed) exportPending()
             },
             onError = {
                 runCatching { source.delete() }
                 uiState.update { it.copy(noticeRes = R.string.recording_failed) }
             },
         )
+    }
+
+    /**
+     * Speeds the waiting recording up to the chosen speed and saves it. The app-scoped exporter does
+     * the work, so it finishes even if this screen is left meanwhile.
+     */
+    fun exportPending() {
+        val pending = uiState.value.pendingTimelapse ?: return
+        val speed = uiState.value.recordingSpeed.takeIf { it.isSpedUp } ?: RecordingSpeed.DEFAULT
+        uiState.update { it.copy(pendingTimelapse = null) }
+        val displayName = "Picasso-timelapse-${pending.stamp}-${speed.label}.mp4"
+        recordingExporter.export(pending.source, speed, displayName) { outcome, uri ->
+            uiState.update {
+                it.copy(
+                    savedVideo = uri ?: it.savedVideo,
+                    savedVideoMs = speed.outputDurationMs(pending.recordedMs),
+                    noticeRes = when (outcome) {
+                        RecordingExporter.Outcome.SPED_UP -> R.string.timelapse_video_saved
+                        RecordingExporter.Outcome.SAVED_UNCHANGED -> R.string.timelapse_video_unchanged
+                        RecordingExporter.Outcome.FAILED -> R.string.recording_failed
+                    },
+                )
+            }
+        }
+    }
+
+    /** Throws the waiting recording away. */
+    fun discardPending() {
+        val pending = uiState.value.pendingTimelapse ?: return
+        uiState.update { it.copy(pendingTimelapse = null) }
+        scope.launch(Dispatchers.IO) { runCatching { pending.source.delete() } }
     }
 
     fun stopRecording() {
@@ -201,7 +222,10 @@ internal class CaptureController(
         }
     }
 
+    /** The screen is gone: nobody can pick a speed any more, so nothing may keep waiting for one. */
     fun stop() {
+        closed = true
+        exportPending()
         timelapseJob?.cancel()
         timelapseJob = null
         stopTicker()

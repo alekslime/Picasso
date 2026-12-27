@@ -1,6 +1,6 @@
 # Picasso Privacy Policy
 
-**Effective date:** 2026-12-22
+**Effective date:** 2026-12-27
 
 Picasso ("the app") is a camera tracing aid. This policy explains what the
 app does with your information. Short version: **your tracings, photos and
@@ -25,14 +25,6 @@ shows ads, which involve Google; see [Advertising](#advertising-free-version).
   processing is governed by
   [Google's Privacy Policy](https://policies.google.com/privacy). Picasso
   itself sends nothing to Google or anyone else.
-
-## Accounts (optional sign-in)
-
-You can sign in with Google to personalize Settings. The app stores only
-your email and display name **on your device** — there is no account server
-and no sync. **Deleting your account** (Settings → Delete account) erases
-that stored profile immediately. Your tracings are device files, not account
-data, so they stay until you clear the app's data or uninstall.
 
 ## Advertising (free version)
 

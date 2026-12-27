@@ -1,11 +1,12 @@
 package app.picasso.tracer.data.local
 
+import android.content.res.Resources
 import androidx.room.Database
 import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
-@Database(entities = [ProjectEntity::class, LayerEntity::class], version = 10, exportSchema = true)
+@Database(entities = [ProjectEntity::class, LayerEntity::class], version = 11, exportSchema = true)
 abstract class PicassoDatabase : RoomDatabase() {
     abstract fun projectDao(): ProjectDao
 
@@ -129,6 +130,29 @@ abstract class PicassoDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * Offsets change from pixels to fractions of the camera view's shorter side ([unitPx]), so
+         * placements survive rotation, and projects remember their brightness and contrast.
+         */
+        fun migration10To11Sql(unitPx: Float) = listOf(
+            "UPDATE projects SET offsetX = offsetX / $unitPx, offsetY = offsetY / $unitPx",
+            "UPDATE layers SET offsetX = offsetX / $unitPx, offsetY = offsetY / $unitPx",
+            "ALTER TABLE projects ADD COLUMN brightness REAL NOT NULL DEFAULT 0.0",
+            "ALTER TABLE projects ADD COLUMN contrast REAL NOT NULL DEFAULT 1.0",
+        )
+
+        /** The camera card's width in portrait: the screen minus its 8dp margins. */
+        internal fun cameraUnitPx(): Float {
+            val metrics = Resources.getSystem().displayMetrics
+            return (minOf(metrics.widthPixels, metrics.heightPixels) - 16f * metrics.density).coerceAtLeast(1f)
+        }
+
+        val MIGRATION_10_11 = object : Migration(10, 11) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                migration10To11Sql(cameraUnitPx()).forEach { db.execSQL(it) }
+            }
+        }
+
         /** Every migration, in order; both database builders use this so none is forgotten. */
         val ALL_MIGRATIONS: Array<Migration> = arrayOf(
             MIGRATION_1_2,
@@ -140,6 +164,7 @@ abstract class PicassoDatabase : RoomDatabase() {
             MIGRATION_7_8,
             MIGRATION_8_9,
             MIGRATION_9_10,
+            MIGRATION_10_11,
         )
     }
 }

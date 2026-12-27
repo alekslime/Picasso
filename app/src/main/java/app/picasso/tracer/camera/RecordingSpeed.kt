@@ -6,9 +6,12 @@ package app.picasso.tracer.camera
  */
 enum class RecordingSpeed(val factor: Int) {
     NORMAL(1),
+    X2(2),
+    X4(4),
     X8(8),
     X16(16),
     X32(32),
+    X64(64),
     ;
 
     /** True when saving needs the speed-up pass. */
@@ -22,6 +25,9 @@ enum class RecordingSpeed(val factor: Int) {
         (inputMs.coerceAtLeast(0L) / factor).coerceAtLeast(MIN_OUTPUT_MS)
 
     companion object {
+        /** The speeds a timelapse can be saved at. */
+        val TIMELAPSE: List<RecordingSpeed> get() = entries.filter { it.isSpedUp }
+
         /** A 32x timelapse is what most people want from a drawing session. */
         val DEFAULT = X32
 

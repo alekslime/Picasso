@@ -1,8 +1,10 @@
 package app.picasso.tracer.di
 
 import android.content.Context
+import androidx.datastore.core.DataMigration
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import androidx.room.Room
 import app.picasso.tracer.camera.ClassicAnchor
@@ -22,7 +24,19 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import javax.inject.Singleton
 
-private val Context.settingsDataStore by preferencesDataStore("settings")
+/** Google sign-in is gone; this erases the name and email that earlier versions stored. */
+private object RemoveAccount : DataMigration<Preferences> {
+    private val keys = listOf(stringPreferencesKey("account_email"), stringPreferencesKey("account_name"))
+
+    override suspend fun shouldMigrate(currentData: Preferences) = keys.any { it in currentData }
+
+    override suspend fun migrate(currentData: Preferences): Preferences =
+        currentData.toMutablePreferences().apply { keys.forEach { remove(it) } }
+
+    override suspend fun cleanUp() = Unit
+}
+
+private val Context.settingsDataStore by preferencesDataStore("settings", produceMigrations = { listOf(RemoveAccount) })
 
 @Module
 @InstallIn(SingletonComponent::class)

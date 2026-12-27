@@ -88,6 +88,32 @@ class OverlayTransformTest {
     }
 
     @Test
+    fun `the point between the fingers stays under them`() {
+        // Whatever part of the image is at the pivot must still be there after zooming and turning.
+        val before = OverlayTransform(offsetX = 40f, offsetY = -25f, scale = 1.5f, rotationDeg = 20f)
+        val pivotX = 120f
+        val pivotY = 60f
+        val after = before.applyGesture(0f, 0f, 1.4f, 35f, pivotX, pivotY)
+
+        val (lx, ly) = before.screenDeltaToLocal(pivotX - before.offsetX, pivotY - before.offsetY)
+        val (x, y) = after.localToScreen(lx, ly, 0f, 0f)
+        assertEquals(pivotX, x, 0.01f)
+        assertEquals(pivotY, y, 0.01f)
+    }
+
+    @Test
+    fun `pinching past the limit does not slide the overlay`() {
+        val max = OverlayTransform(offsetX = 10f, scale = OverlayTransform.MAX_SCALE)
+        assertEquals(max, max.applyGesture(0f, 0f, 1.2f, 0f, pivotX = 90f, pivotY = 30f))
+    }
+
+    @Test
+    fun `offsets scale with the view, the rest does not`() {
+        val t = OverlayTransform(offsetX = 0.5f, offsetY = -0.25f, scale = 2f, rotationDeg = 30f)
+        assertEquals(t.copy(offsetX = 500f, offsetY = -250f), t.inPixels(1000f))
+    }
+
+    @Test
     fun `local points map to screen like graphicsLayer`() {
         val center = 50f
         // Untransformed: a point stays put.

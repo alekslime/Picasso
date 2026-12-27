@@ -47,6 +47,7 @@ import app.picasso.tracer.ui.home.AdBanner
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import app.picasso.tracer.BuildConfig
 import app.picasso.tracer.R
 import app.picasso.tracer.data.CrashLogger
 import app.picasso.tracer.domain.model.ThemeMode
@@ -71,7 +72,6 @@ fun SettingsScreen(
     // Strings come from LocalResources so they follow configuration changes (e.g. language).
     val resources = LocalResources.current
     val activity = context as? android.app.Activity
-    var confirmDelete by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         viewModel.loadProPrice()
         activity?.let { viewModel.ensureAdsConsent(it) }
@@ -135,14 +135,6 @@ fun SettingsScreen(
                 )
             }
             Spacer(Modifier.height(28.dp))
-            AccountSection(
-                email = settings.accountEmail,
-                name = settings.accountName,
-                onSignIn = { activity?.let { viewModel.signIn(it) } },
-                onSignOut = viewModel::signOut,
-                onDelete = { confirmDelete = true },
-            )
-            Spacer(Modifier.height(28.dp))
             ProSection(
                 proUnlocked = settings.proUnlocked,
                 price = proPrice,
@@ -198,7 +190,7 @@ fun SettingsScreen(
                     .picassoCard()
                     .padding(16.dp),
             ) {
-                Text("Picasso 1.0.0", style = MaterialTheme.typography.titleSmall)
+                Text("${stringResource(R.string.app_name)} ${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.titleSmall)
                 Spacer(Modifier.height(6.dp))
                 Text(
                     stringResource(R.string.settings_about),
@@ -243,27 +235,6 @@ fun SettingsScreen(
             )
             Spacer(Modifier.height(24.dp))
         }
-    }
-
-    if (confirmDelete) {
-        AlertDialog(
-            onDismissRequest = { confirmDelete = false },
-            title = { Text(stringResource(R.string.delete_account_title)) },
-            text = { Text(stringResource(R.string.delete_account_text)) },
-            confirmButton = {
-                TextButton(onClick = { confirmDelete = false; viewModel.deleteAccount() }) {
-                    Text(
-                        stringResource(R.string.delete_account),
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { confirmDelete = false }) {
-                    Text(stringResource(R.string.cancel))
-                }
-            },
-        )
     }
 }
 
@@ -318,53 +289,6 @@ private fun GridStepper(
         Text("$value", style = MaterialTheme.typography.titleSmall, color = picassoAccentText())
         IconButton(onClick = { onValue(value + 1) }) {
             Icon(Icons.Default.Add, contentDescription = stringResource(R.string.increase, label))
-        }
-    }
-}
-
-@Composable
-private fun AccountSection(
-    email: String?,
-    name: String?,
-    onSignIn: () -> Unit,
-    onSignOut: () -> Unit,
-    onDelete: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Column(modifier = modifier) {
-        SectionLabel(stringResource(R.string.account))
-        Spacer(Modifier.height(12.dp))
-        if (email == null) {
-            Button(
-                onClick = onSignIn,
-                shape = MaterialTheme.shapes.large,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(52.dp),
-            ) {
-                Text(stringResource(R.string.sign_in_google))
-            }
-        } else {
-            Column(modifier = Modifier.fillMaxWidth().picassoCard().padding(16.dp)) {
-                Text(name ?: email, style = MaterialTheme.typography.titleSmall)
-                Text(
-                    email,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(Modifier.height(4.dp))
-                Row {
-                    TextButton(onClick = onSignOut) {
-                        Text(stringResource(R.string.sign_out))
-                    }
-                    TextButton(onClick = onDelete) {
-                        Text(
-                            stringResource(R.string.delete_account),
-                            color = MaterialTheme.colorScheme.error,
-                        )
-                    }
-                }
-            }
         }
     }
 }

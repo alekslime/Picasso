@@ -39,6 +39,19 @@ class AutoSaveTest {
     }
 
     @Test
+    fun `brightness and contrast are saved`() = runTest {
+        val state = MutableStateFlow(TraceUiState(project = project))
+        val saved = mutableListOf<Pair<Float, Float>>()
+        backgroundScope.launch { state.autoSaves().collect { saved += it.brightness to it.contrast } }
+        runCurrent()
+
+        state.update { it.copy(brightness = 0.3f, contrast = 1.5f) }
+        advanceTimeBy(1_000)
+
+        assertEquals(listOf(0.3f to 1.5f), saved)
+    }
+
+    @Test
     fun `a burst of edits is saved once with the last value`() = runTest {
         val state = MutableStateFlow(TraceUiState(project = project))
         val saved = mutableListOf<Float>()

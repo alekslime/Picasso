@@ -10,6 +10,7 @@ data class ProjectEntity(
     val name: String,
     val createdAt: Long,
     val updatedAt: Long,
+    /** Offsets are fractions of the view's shorter side; see OverlayTransform. */
     val offsetX: Float = 0f,
     val offsetY: Float = 0f,
     val scale: Float = 1f,
@@ -28,4 +29,6 @@ data class ProjectEntity(
     val tags: String = "",
     /** Perspective correction of the base image; see CornerWarp.encode. */
     val cornerWarp: String = "",
+    val brightness: Float = 0f,
+    val contrast: Float = 1f,
 )

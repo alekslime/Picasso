@@ -50,6 +50,10 @@ class MigrationTest {
         project!!
         assertEquals("Rose", project.name)
         assertEquals(1.5f, project.scale)
+        // Pixel offsets became fractions of the camera view.
+        assertEquals(12.5f / PicassoDatabase.cameraUnitPx(), project.offsetX, 1e-5f)
+        assertEquals(0f, project.brightness)
+        assertEquals(1f, project.contrast)
         assertEquals("OUTLINE", project.filter)
         assertEquals(4, project.gridRows)
         // Columns added later take their migration defaults.
@@ -79,7 +83,7 @@ class MigrationTest {
 
         assertEquals(2, layers.size)
         layers.forEach { layer ->
-            assertEquals(8.0f, layer.offsetX)
+            assertEquals(8.0f / PicassoDatabase.cameraUnitPx(), layer.offsetX, 1e-5f)
             assertEquals(2.0f, layer.scale)
             assertEquals(45.0f, layer.rotationDeg)
             assertTrue(layer.flipV)

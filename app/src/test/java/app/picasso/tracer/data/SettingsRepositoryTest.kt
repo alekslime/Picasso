@@ -54,19 +54,11 @@ class SettingsRepositoryTest {
     }
 
     @Test
-    fun `account and pro flags persist`() = runTest {
+    fun `pro flag persists`() = runTest {
         val repo = repository()
-        assertEquals(null, repo.settings.first().accountEmail)
         // The pro edition ships unlocked; the base edition starts locked.
         assertEquals(BuildConfig.PRO_BUILD, repo.settings.first().proUnlocked)
-        repo.setAccount("a@b.c", "Ada")
         repo.setProUnlocked(true)
-        val s = repo.settings.first()
-        assertEquals("a@b.c", s.accountEmail)
-        assertEquals("Ada", s.accountName)
-        assertEquals(true, s.proUnlocked)
-        repo.clearAccount()
-        assertEquals(null, repo.settings.first().accountEmail)
         assertEquals(true, repo.settings.first().proUnlocked)
     }
 

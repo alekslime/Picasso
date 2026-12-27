@@ -24,6 +24,7 @@ import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Size
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -55,6 +56,9 @@ private class PlacementTracker(var last: OverlayTransform, var key: Int, var fro
     var interrupted = false
 }
 
+/** The length overlay offsets are fractions of: the shorter side of the view. */
+private fun unitOf(size: Size): Float = minOf(size.width, size.height).coerceAtLeast(1f)
+
 /**
  * Reference overlay: drag to move, pinch to scale, two-finger twist to rotate.
  * The transform math lives in [OverlayTransform.applyGesture]; this only forwards frames.
@@ -66,6 +70,10 @@ private class PlacementTracker(var last: OverlayTransform, var key: Int, var fro
  * The transform's corner warp bends the image to correct perspective. With [editingCorners], the
  * overlay shows a handle on each corner instead of taking move/zoom/rotate gestures, and reports
  * corner drags to [onCornerDrag] as fractions of the image box.
+ *
+ * [transform] and everything passed to [onGesture] are in view units (see [OverlayTransform]); the
+ * gesture's pivot is measured from the view's centre. [anchor] adjusts the final placement in
+ * pixels, which is where AR drift comes in.
  */
 @Composable
 fun OverlayImage(
@@ -75,7 +83,8 @@ fun OverlayImage(
     locked: Boolean,
     colorFilter: ColorFilter?,
     animationKey: Int = 0,
-    onGesture: (pan: Offset, zoom: Float, rotation: Float) -> Unit,
+    onGesture: (pivot: Offset, pan: Offset, zoom: Float, rotation: Float) -> Unit,
+    anchor: (OverlayTransform) -> OverlayTransform = { it },
     modifier: Modifier = Modifier,
     editingCorners: Boolean = false,
     onCornerDrag: (index: Int, dx: Float, dy: Float) -> Unit = { _, _, _ -> },
@@ -108,15 +117,26 @@ fun OverlayImage(
             if (!tracker.interrupted) progress.floatValue = 1f
         }
     }
+    // The gesture detector outlives recompositions, so it reads the latest values through these.
+    val currentTransform by rememberUpdatedState(transform)
+    val currentAnchor by rememberUpdatedState(anchor)
     val gestureModifier = if (locked || editingCorners) {
         Modifier
     } else {
         Modifier.pointerInput(Unit) {
-            detectTransformGestures { _, pan, zoom, rotation ->
+            detectTransformGestures { centroid, pan, zoom, rotation ->
                 // A touch takes over immediately; never fight the finger with a running spring.
                 tracker.interrupted = true
                 progress.floatValue = 1f
-                onGesture(pan, zoom, rotation)
+                val unit = unitOf(size.toSize())
+                val base = currentTransform.inPixels(unit)
+                val shown = currentAnchor(base)
+                // Measured against the user's own placement, without what the anchor added.
+                val pivot = Offset(
+                    centroid.x - size.width / 2f - (shown.offsetX - base.offsetX),
+                    centroid.y - size.height / 2f - (shown.offsetY - base.offsetY),
+                )
+                onGesture(pivot / unit, pan / unit, zoom, rotation)
             }
         }
     }
@@ -126,20 +146,22 @@ fun OverlayImage(
             .then(gestureModifier)
             .graphicsLayer {
                 val p = progress.floatValue
+                val unit = unitOf(size)
+                val to = anchor(transform.inPixels(unit))
                 if (p >= 1f) {
-                    translationX = transform.offsetX
-                    translationY = transform.offsetY
-                    scaleX = transform.effectiveScaleX()
-                    scaleY = transform.effectiveScaleY()
-                    rotationZ = transform.rotationDeg
+                    translationX = to.offsetX
+                    translationY = to.offsetY
+                    scaleX = to.effectiveScaleX()
+                    scaleY = to.effectiveScaleY()
+                    rotationZ = to.rotationDeg
                 } else {
                     // Lerping the effective (signed) scale makes a flip squash through zero and open the other way.
-                    val f = tracker.from
-                    translationX = lerp(f.offsetX, transform.offsetX, p)
-                    translationY = lerp(f.offsetY, transform.offsetY, p)
-                    scaleX = lerp(f.effectiveScaleX(), transform.effectiveScaleX(), p)
-                    scaleY = lerp(f.effectiveScaleY(), transform.effectiveScaleY(), p)
-                    rotationZ = f.rotationDeg + normalizeDegrees(transform.rotationDeg - f.rotationDeg) * p
+                    val f = anchor(tracker.from.inPixels(unit))
+                    translationX = lerp(f.offsetX, to.offsetX, p)
+                    translationY = lerp(f.offsetY, to.offsetY, p)
+                    scaleX = lerp(f.effectiveScaleX(), to.effectiveScaleX(), p)
+                    scaleY = lerp(f.effectiveScaleY(), to.effectiveScaleY(), p)
+                    rotationZ = f.rotationDeg + normalizeDegrees(to.rotationDeg - f.rotationDeg) * p
                 }
                 alpha = opacity.coerceIn(0f, 1f)
             }
@@ -175,7 +197,7 @@ fun OverlayImage(
         }
         if (editingCorners) {
             fittedRect(boxSize, imageSize.value)?.let { rect ->
-                CornerHandles(transform = transform, rect = rect, box = boxSize, onCornerDrag = onCornerDrag)
+                CornerHandles(transform = anchor(transform.inPixels(unitOf(boxSize))), rect = rect, box = boxSize, onCornerDrag = onCornerDrag)
             }
         } else if (!locked) {
             Icon(

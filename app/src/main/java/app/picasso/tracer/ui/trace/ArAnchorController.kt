@@ -13,7 +13,6 @@ import app.picasso.tracer.camera.CameraManager
 import app.picasso.tracer.camera.MotionTracker
 import app.picasso.tracer.camera.OverlayMode
 import app.picasso.tracer.domain.model.OverlayTransform
-import app.picasso.tracer.monetization.ProBilling
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
@@ -29,7 +28,7 @@ internal class ArAnchorController(
     private val cameraManager: CameraManager,
     private val motionTracker: MotionTracker,
     private val arCore: ArCoreAnchorSource,
-    private val proBilling: ProBilling,
+    private val onNeedsPro: () -> Unit,
 ) {
     private val arAnchor = ArAnchor()
 
@@ -70,8 +69,8 @@ internal class ArAnchorController(
         }
     }
 
-    /** Display transform: user base plus live AR drift when anchored. */
-    fun effectiveTransform(state: TraceUiState, transform: OverlayTransform = state.transform): OverlayTransform =
+    /** Display transform, in pixels: user base plus live AR drift when anchored. */
+    fun effectiveTransform(state: TraceUiState, transform: OverlayTransform): OverlayTransform =
         if (state.overlayMode == OverlayMode.AR) arAnchor.resolve(transform) else transform
 
     fun toggleAnchorMode(activity: Activity) {
@@ -107,8 +106,8 @@ internal class ArAnchorController(
             return
         }
         if (!uiState.value.proUnlocked) {
-            uiState.update { it.copy(noticeRes = R.string.pro_required) }
-            proBilling.buyPro(activity)
+            // Say what Pro is and what it costs first; buying is a button on that sheet.
+            onNeedsPro()
             return
         }
         // Sensor anchor starts instantly; true AR upgrades it once the surface is ready.

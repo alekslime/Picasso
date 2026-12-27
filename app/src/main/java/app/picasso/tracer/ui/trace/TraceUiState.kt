@@ -21,6 +21,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.drop
+import java.io.File
 
 data class TraceUiState(
     val project: Project? = null,
@@ -46,8 +47,7 @@ data class TraceUiState(
     val steps: List<StepLayer> = emptyList(),
     val stepIndex: Int? = null,
     val stepsLoading: Boolean = false,
-    // Session-only: brightness/contrast compensate for ambient light, which changes
-    // every session, so they are deliberately not persisted with the project.
+    // Light tuning of the reference; saved with the project.
     val brightness: Float = 0f,
     val contrast: Float = 1f,
     val lightExpanded: Boolean = false,
@@ -60,6 +60,12 @@ data class TraceUiState(
     val arPreviewSize: Pair<Int, Int>? = null,
     val arInstallNudged: Boolean = false,
     val torchOn: Boolean = false,
+    // Session-only: how the camera is held while drawing. Reapplied whenever the camera restarts.
+    val cameraZoom: Float = 1f,
+    val focusLocked: Boolean = false,
+    // The sheet that explains Pro and its price before anything is bought.
+    val showPro: Boolean = false,
+    val proPrice: String? = null,
     val proUnlocked: Boolean = false,
     // Timelapse is session-only; frames land in Pictures/Picasso.
     val timelapseActive: Boolean = false,
@@ -71,6 +77,10 @@ data class TraceUiState(
     val recordingProcessing: Boolean = false,
     // Where the last finished recording was saved, so its "saved" snackbar can offer Share.
     val savedVideo: Uri? = null,
+    /** How long the last saved timelapse plays. */
+    val savedVideoMs: Long = 0,
+    // A finished timelapse recording waiting for the user to pick a speed.
+    val pendingTimelapse: PendingTimelapse? = null,
     val beforeAfterSaving: Boolean = false,
     val stillSaving: Boolean = false,
     val wallMode: Boolean = false,
@@ -144,6 +154,9 @@ data class TraceUiState(
     }
 }
 
+/** A finished 1x recording in private storage, not yet sped up and saved. */
+data class PendingTimelapse(val source: File, val stamp: Long, val recordedMs: Long)
+
 /** The parts of [TraceUiState] that get stored; anything else changing must not touch auto-save. */
 private data class SavedFields(
     val project: Project?,
@@ -155,10 +168,13 @@ private data class SavedFields(
     val gridRows: Int,
     val gridCols: Int,
     val guideType: GuideType,
+    val brightness: Float,
+    val contrast: Float,
 )
 
 private fun TraceUiState.savedFields() = SavedFields(
     project, activeLayerId, transform, filter, opacity, gridVisible, gridRows, gridCols, guideType,
+    brightness, contrast,
 )
 
 /**

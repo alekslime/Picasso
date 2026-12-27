@@ -2,7 +2,6 @@
 // https://developers.google.com/admob/android/test-ads
 val testAdmobAppId = "ca-app-pub-3940256099942544~3347511713"
 val testAdmobBannerId = "ca-app-pub-3940256099942544/6300978111"
-val webClientIdPlaceholder = "REPLACE_WITH_WEB_CLIENT_ID"
 
 /** A release setting from the environment (CI secrets) or ~/.gradle/gradle.properties. */
 fun releaseValue(name: String): String? =
@@ -10,7 +9,6 @@ fun releaseValue(name: String): String? =
 
 val releaseAdmobAppId = releaseValue("PICASSO_ADMOB_APP_ID")
 val releaseAdmobBannerId = releaseValue("PICASSO_ADMOB_BANNER_ID")
-val releaseWebClientId = releaseValue("PICASSO_GOOGLE_WEB_CLIENT_ID")
 
 /**
  * Version from a release tag like v1.2.3 (PICASSO_VERSION, which release.yml sets from the tag):
@@ -69,7 +67,6 @@ android {
         debug {
             manifestPlaceholders["admobAppId"] = testAdmobAppId
             resValue("string", "admob_banner_id", testAdmobBannerId)
-            resValue("string", "google_server_client_id", releaseWebClientId ?: webClientIdPlaceholder)
         }
         release {
             // Real IDs come from the environment like the signing key (see docs/MONETIZATION.md).
@@ -77,7 +74,6 @@ android {
             // (see checkReleaseIds below).
             manifestPlaceholders["admobAppId"] = releaseAdmobAppId ?: testAdmobAppId
             resValue("string", "admob_banner_id", releaseAdmobBannerId ?: testAdmobBannerId)
-            resValue("string", "google_server_client_id", releaseWebClientId ?: webClientIdPlaceholder)
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(
@@ -114,7 +110,7 @@ android {
     buildFeatures {
         compose = true
         buildConfig = true
-        // Ad and sign-in IDs are set per build type as resValues (off by default since AGP 9).
+        // Ad IDs are set per build type as resValues (off by default since AGP 9).
         resValues = true
     }
 }
@@ -174,9 +170,6 @@ dependencies {
     implementation(libs.arcore.core)
 
     implementation(libs.billing.ktx)
-    implementation(libs.credentials)
-    implementation(libs.credentials.play.services.auth)
-    implementation(libs.googleid)
     implementation(libs.play.services.ads)
     implementation(libs.user.messaging.platform)
     // Full Guava for ListenableFuture: monetization libs pull the empty

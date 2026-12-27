@@ -84,7 +84,7 @@ class TraceViewModel @Inject constructor(
         cameraManager = cameraManager,
         motionTracker = motionTracker,
         arCore = arCore,
-        proBilling = proBilling,
+        onNeedsPro = ::showPro,
     )
 
     private val captureController = CaptureController(
@@ -140,6 +140,8 @@ class TraceViewModel @Inject constructor(
                         gridRows = project.gridRows,
                         gridCols = project.gridCols,
                         guideType = project.guideType,
+                        brightness = project.brightness,
+                        contrast = project.contrast,
                     )
                 }
                 if (!settings.settings.first().tutorialCompleted) {
@@ -169,13 +171,35 @@ class TraceViewModel @Inject constructor(
         viewModelScope.launch {
             proBilling.events.collect { event ->
                 when (event) {
-                    ProEvent.Purchased -> _uiState.update { it.copy(noticeRes = R.string.pro_welcome) }
-                    ProEvent.Restored, ProEvent.Cancelled -> Unit
+                    ProEvent.Purchased -> _uiState.update { it.copy(noticeRes = R.string.pro_welcome, showPro = false) }
+                    ProEvent.Restored, ProEvent.NothingToRestore, ProEvent.Cancelled -> Unit
                     ProEvent.Failed -> _uiState.update { it.copy(noticeRes = R.string.pro_failed) }
                     ProEvent.Unavailable -> _uiState.update { it.copy(noticeRes = R.string.pro_unavailable) }
                 }
             }
         }
+    }
+
+    // --- Pro ---
+
+    /** Opens the sheet that explains Pro; the price is filled in once Play answers. */
+    private fun showPro() {
+        _uiState.update { it.copy(showPro = true) }
+        if (_uiState.value.proPrice != null) return
+        viewModelScope.launch {
+            val price = proBilling.proPrice()
+            _uiState.update { it.copy(proPrice = price) }
+        }
+    }
+
+    fun hidePro() {
+        _uiState.update { it.copy(showPro = false) }
+    }
+
+    fun buyPro(activity: Activity) {
+        // Closed first so a "billing unavailable" notice isn't hidden behind the sheet.
+        hidePro()
+        proBilling.buyPro(activity)
     }
 
     // --- Layers ---
@@ -256,6 +280,8 @@ class TraceViewModel @Inject constructor(
                     gridRows = state.gridRows,
                     gridCols = state.gridCols,
                     guideType = state.guideType,
+                    brightness = state.brightness,
+                    contrast = state.contrast,
                 ),
             )
             if (layer != null && (layer.transform != state.transform || layer.filter != state.filter)) {
@@ -266,14 +292,14 @@ class TraceViewModel @Inject constructor(
 
     // --- Transform, Opacity, Tutorial ---
 
-    /** One gesture frame from the overlay; ignored while locked. Drift is display-only. */
-    fun onOverlayGesture(pan: Offset, zoom: Float, rotation: Float) {
+    /** One gesture frame from the overlay, in view units; ignored while locked. Drift is display-only. */
+    fun onOverlayGesture(pivot: Offset, pan: Offset, zoom: Float, rotation: Float) {
         if (_uiState.value.showTutorial && _uiState.value.tutorialStep == 0) {
             _uiState.update { it.copy(tutorialStep = 1) }
         }
         _uiState.update { state ->
             if (state.locked) return@update state
-            val next = state.transform.applyGesture(pan.x, pan.y, zoom, rotation)
+            val next = state.transform.applyGesture(pan.x, pan.y, zoom, rotation, pivot.x, pivot.y)
             state.copy(transform = next)
         }
     }
@@ -395,7 +421,7 @@ class TraceViewModel @Inject constructor(
 
     // --- AR Anchoring ---
 
-    fun effectiveTransform(state: TraceUiState, transform: OverlayTransform = state.transform): OverlayTransform =
+    fun effectiveTransform(state: TraceUiState, transform: OverlayTransform): OverlayTransform =
         arController.effectiveTransform(state, transform)
 
     fun toggleAnchorMode(activity: Activity) = arController.toggleAnchorMode(activity)
@@ -472,6 +498,37 @@ class TraceViewModel @Inject constructor(
         _uiState.update { it.copy(torchOn = on) }
         if (_uiState.value.arEngine == ArEngine.CORE) arCore.setTorch(on)
         else cameraManager.setTorch(on)
+        // The locked exposure was measured in the old light.
+        if (_uiState.value.focusLocked) applyFocusLock()
+    }
+
+    // --- Camera zoom & focus lock ---
+
+    private var focusJob: Job? = null
+
+    fun setCameraZoom(ratio: Float) {
+        _uiState.update { it.copy(cameraZoom = ratio) }
+        cameraManager.setZoom(ratio)
+    }
+
+    /** Holds focus, exposure and white balance still, so a hand over the paper doesn't shift them. */
+    fun toggleFocusLock() {
+        _uiState.update { it.copy(focusLocked = !it.focusLocked) }
+        applyFocusLock()
+    }
+
+    private fun applyFocusLock() {
+        focusJob?.cancel()
+        if (_uiState.value.focusLocked) focusJob = viewModelScope.launch { cameraManager.lockFocus() }
+        else cameraManager.unlockFocus()
+    }
+
+    /** CameraX forgets zoom and focus whenever the camera restarts (coming back to the app, leaving AR). */
+    fun restoreCameraControls() {
+        val state = _uiState.value
+        if (state.arEngine == ArEngine.CORE) return
+        if (state.cameraZoom != 1f) cameraManager.setZoom(state.cameraZoom)
+        if (state.focusLocked) applyFocusLock()
     }
 
     /** Rebinds CameraX after ARCore releases the camera; restores the torch. */
@@ -480,6 +537,7 @@ class TraceViewModel @Inject constructor(
         if (_uiState.value.torchOn && _uiState.value.arEngine != ArEngine.CORE) {
             cameraManager.setTorch(true)
         }
+        restoreCameraControls()
     }
 
     fun toggleLight() {
@@ -511,6 +569,10 @@ class TraceViewModel @Inject constructor(
     fun startRecording(withAudio: Boolean) = captureController.startRecording(withAudio)
 
     fun stopRecording() = captureController.stopRecording()
+
+    fun exportTimelapse() = captureController.exportPending()
+
+    fun discardTimelapse() = captureController.discardPending()
 
     fun notifyRecordingFailed() {
         _uiState.update { it.copy(noticeRes = R.string.recording_failed) }
