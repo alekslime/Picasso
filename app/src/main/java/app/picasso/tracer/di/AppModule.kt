@@ -7,8 +7,6 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import androidx.room.Room
-import app.picasso.tracer.camera.ClassicAnchor
-import app.picasso.tracer.camera.OverlayAnchor
 import app.picasso.tracer.data.ImageFiles
 import app.picasso.tracer.data.ImageStore
 import app.picasso.tracer.data.ProjectRepositoryImpl
@@ -70,7 +68,4 @@ object AppModule {
     @Singleton
     fun provideSettingsRepository(impl: SettingsRepositoryImpl): SettingsRepository = impl
 
-    @Provides
-    @Singleton
-    fun provideOverlayAnchor(): OverlayAnchor = ClassicAnchor()
 }

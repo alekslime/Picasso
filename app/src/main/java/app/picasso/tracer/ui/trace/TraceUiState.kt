@@ -2,7 +2,6 @@ package app.picasso.tracer.ui.trace
 
 import android.graphics.Bitmap
 import android.net.Uri
-import app.picasso.tracer.camera.AnchorDrift
 import app.picasso.tracer.camera.ArEngine
 import app.picasso.tracer.camera.ArStatus
 import app.picasso.tracer.camera.OverlayMode
@@ -54,7 +53,6 @@ data class TraceUiState(
     val noticeRes: Int? = null,
     // AR anchor mode is session-only (reference pose dies with the session).
     val overlayMode: OverlayMode = OverlayMode.CLASSIC,
-    val anchorDrift: AnchorDrift = AnchorDrift(),
     val arEngine: ArEngine = ArEngine.OFF,
     val arStatus: ArStatus = ArStatus.Idle,
     val arPreviewSize: Pair<Int, Int>? = null,

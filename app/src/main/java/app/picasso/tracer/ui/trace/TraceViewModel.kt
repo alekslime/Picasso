@@ -13,7 +13,7 @@ import app.picasso.tracer.R
 import app.picasso.tracer.camera.ArCoreAnchorSource
 import app.picasso.tracer.camera.ArEngine
 import app.picasso.tracer.camera.CameraManager
-import app.picasso.tracer.camera.MotionTracker
+import app.picasso.tracer.camera.PaperWatcher
 import app.picasso.tracer.camera.OverlayMode
 import app.picasso.tracer.camera.RecordingExporter
 import app.picasso.tracer.camera.RecordingSpeed
@@ -57,7 +57,7 @@ class TraceViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     private val repository: ProjectRepository,
     val cameraManager: CameraManager,
-    motionTracker: MotionTracker,
+    private val paperWatcher: PaperWatcher,
     private val arCore: ArCoreAnchorSource,
     private val proBilling: ProBilling,
     private val imageStore: ImageStore,
@@ -82,7 +82,7 @@ class TraceViewModel @Inject constructor(
         scope = viewModelScope,
         uiState = _uiState,
         cameraManager = cameraManager,
-        motionTracker = motionTracker,
+        paperWatcher = paperWatcher,
         arCore = arCore,
         onNeedsPro = ::showPro,
     )
@@ -421,8 +421,11 @@ class TraceViewModel @Inject constructor(
 
     // --- AR Anchoring ---
 
-    fun effectiveTransform(state: TraceUiState, transform: OverlayTransform): OverlayTransform =
-        arController.effectiveTransform(state, transform)
+    /** The viewfinder the AR anchor may look at. */
+    fun watchViewfinder(view: android.view.View) = paperWatcher.watch(view)
+
+    /** See [ArAnchorController.warp]; read it while drawing. */
+    val anchorWarp get() = arController.warp
 
     fun toggleAnchorMode(activity: Activity) = arController.toggleAnchorMode(activity)
 

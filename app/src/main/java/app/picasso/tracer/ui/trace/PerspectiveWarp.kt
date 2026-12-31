@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import app.picasso.tracer.R
 import app.picasso.tracer.domain.model.CornerWarp
+import app.picasso.tracer.camera.ScreenWarp
 import app.picasso.tracer.domain.model.OverlayTransform
 import app.picasso.tracer.ui.theme.PicassoBlack
 import app.picasso.tracer.ui.theme.PicassoOchre
@@ -85,6 +86,7 @@ internal fun CornerHandles(
     transform: OverlayTransform,
     rect: Rect,
     box: Size,
+    warp: ScreenWarp,
     onCornerDrag: (index: Int, dx: Float, dy: Float) -> Unit,
 ) {
     val current by rememberUpdatedState(transform)
@@ -93,8 +95,10 @@ internal fun CornerHandles(
     val screen = (0 until 4).map { i ->
         val p = cornerPoint(rect, transform.warp, i)
         val (x, y) = transform.localToScreen(p.x, p.y, box.width / 2f, box.height / 2f)
-        Offset(x, y)
+        warp.mapped(Offset(x, y))
     }
+    val currentScreen by rememberUpdatedState(screen)
+    val currentWarp by rememberUpdatedState(warp)
     val strokePx = with(LocalDensity.current) { 1.5.dp.toPx() }
     Canvas(Modifier.fillMaxSize()) {
         val outline = Path().apply {
@@ -118,7 +122,12 @@ internal fun CornerHandles(
                         change.consume()
                         val r = currentRect
                         if (r.width <= 0f || r.height <= 0f) return@detectDragGestures
-                        val (lx, ly) = current.screenDeltaToLocal(drag.x, drag.y)
+                        val (lx, ly) = run {
+                            val back = currentWarp.inverse()
+                            val at = currentScreen[i]
+                            val moved = back.mapped(at + drag) - back.mapped(at)
+                            current.screenDeltaToLocal(moved.x, moved.y)
+                        }
                         onDrag(i, lx / r.width, ly / r.height)
                     }
                 },

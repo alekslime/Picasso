@@ -20,9 +20,9 @@ shows ads, which involve Google; see [Advertising](#advertising-free-version).
 - **Photos and files you choose.** Reference images you pick are copied into
   the app's private storage on your device so projects survive restarts.
   Nothing is uploaded anywhere.
-- **AR anchor (optional).** If you enable it, Google Play Services for AR
-  processes camera frames **on your device** for motion tracking. That
-  processing is governed by
+- **AR anchor (optional).** If you enable it, the camera picture is processed
+  **on your device** to keep the overlay on the paper, and nothing is stored.
+  On phones with Google Play Services for AR, that service does it, governed by
   [Google's Privacy Policy](https://policies.google.com/privacy). Picasso
   itself sends nothing to Google or anyone else.
 

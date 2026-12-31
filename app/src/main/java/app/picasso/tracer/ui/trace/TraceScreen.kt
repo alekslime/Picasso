@@ -337,6 +337,7 @@ fun TraceScreen(
                             },
                             update = { previewView ->
                                 viewModel.cameraManager.preview.setSurfaceProvider(previewView.surfaceProvider)
+                                viewModel.watchViewfinder(previewView)
                             },
                             modifier = Modifier.fillMaxSize(),
                         )
@@ -346,7 +347,7 @@ fun TraceScreen(
                         if (!coreCamera) viewModel.rebindCamera(lifecycleOwner)
                     }
                     DisposableEffect(lifecycleOwner) {
-                        // Catches the return from the ARCore install flow: upgrades sensor AR silently.
+                        // Catches the return from the ARCore install flow: upgrades to ARCore silently.
                         val observer = LifecycleEventObserver { _, event ->
                             if (event == Lifecycle.Event.ON_RESUME) {
                                 activity?.let { viewModel.retryArCore(it) }

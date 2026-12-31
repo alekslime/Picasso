@@ -1,6 +1,7 @@
 package app.picasso.tracer.ui.trace
 
 import android.graphics.Bitmap
+import android.graphics.Matrix
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.spring
@@ -39,6 +40,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
 import app.picasso.tracer.R
+import app.picasso.tracer.camera.ScreenWarp
 import app.picasso.tracer.domain.model.OverlayTransform
 import app.picasso.tracer.domain.model.normalizeDegrees
 import app.picasso.tracer.ui.theme.PicassoPaper
@@ -57,6 +59,10 @@ private class PlacementTracker(var last: OverlayTransform, var key: Int, var fro
 }
 
 /** The length overlay offsets are fractions of: the shorter side of the view. */
+/** [point] through this mapping; unchanged when there is none. */
+internal fun ScreenWarp?.mapped(point: Offset): Offset =
+    if (this == null) point else map(point.x, point.y).let { (x, y) -> Offset(x, y) }
+
 private fun unitOf(size: Size): Float = minOf(size.width, size.height).coerceAtLeast(1f)
 
 /**
@@ -65,15 +71,16 @@ private fun unitOf(size: Size): Float = minOf(size.width, size.height).coerceAtL
  * A small corner cue marks the unlocked overlay.
  *
  * [animationKey] changes when the transform jumps (reset, flip); the overlay then springs from its
- * previous placement instead of snapping. Gestures and AR drift are never animated.
+ * previous placement instead of snapping. Gestures and the AR anchor are never animated.
  *
  * The transform's corner warp bends the image to correct perspective. With [editingCorners], the
  * overlay shows a handle on each corner instead of taking move/zoom/rotate gestures, and reports
  * corner drags to [onCornerDrag] as fractions of the image box.
  *
  * [transform] and everything passed to [onGesture] are in view units (see [OverlayTransform]); the
- * gesture's pivot is measured from the view's centre. [anchor] adjusts the final placement in
- * pixels, which is where AR drift comes in.
+ * gesture's pivot is measured from the view's centre. [anchorWarp] is what the AR anchor adds: it
+ * bends the whole picture to the paper as the camera sees it now. It is only read while drawing or
+ * touching, so it can change every frame.
  */
 @Composable
 fun OverlayImage(
@@ -84,7 +91,7 @@ fun OverlayImage(
     colorFilter: ColorFilter?,
     animationKey: Int = 0,
     onGesture: (pivot: Offset, pan: Offset, zoom: Float, rotation: Float) -> Unit,
-    anchor: (OverlayTransform) -> OverlayTransform = { it },
+    anchorWarp: () -> ScreenWarp = { ScreenWarp.IDENTITY },
     modifier: Modifier = Modifier,
     editingCorners: Boolean = false,
     onCornerDrag: (index: Int, dx: Float, dy: Float) -> Unit = { _, _, _ -> },
@@ -118,24 +125,21 @@ fun OverlayImage(
         }
     }
     // The gesture detector outlives recompositions, so it reads the latest values through these.
-    val currentTransform by rememberUpdatedState(transform)
-    val currentAnchor by rememberUpdatedState(anchor)
+    val currentWarp by rememberUpdatedState(anchorWarp)
     val gestureModifier = if (locked || editingCorners) {
         Modifier
     } else {
         Modifier.pointerInput(Unit) {
-            detectTransformGestures { centroid, pan, zoom, rotation ->
+            detectTransformGestures { touch, touchPan, zoom, rotation ->
+                // Where the fingers are on the paper as the user placed the picture on it.
+                val back = currentWarp().takeIf { !it.isIdentity }?.inverse()
+                val centroid = back.mapped(touch)
+                val pan = centroid - back.mapped(touch - touchPan)
                 // A touch takes over immediately; never fight the finger with a running spring.
                 tracker.interrupted = true
                 progress.floatValue = 1f
                 val unit = unitOf(size.toSize())
-                val base = currentTransform.inPixels(unit)
-                val shown = currentAnchor(base)
-                // Measured against the user's own placement, without what the anchor added.
-                val pivot = Offset(
-                    centroid.x - size.width / 2f - (shown.offsetX - base.offsetX),
-                    centroid.y - size.height / 2f - (shown.offsetY - base.offsetY),
-                )
+                val pivot = Offset(centroid.x - size.width / 2f, centroid.y - size.height / 2f)
                 onGesture(pivot / unit, pan / unit, zoom, rotation)
             }
         }
@@ -144,10 +148,21 @@ fun OverlayImage(
         val drawModifier = modifier
             .fillMaxSize()
             .then(gestureModifier)
+            .drawWithContent {
+                val warp = anchorWarp()
+                if (warp.isIdentity) {
+                    drawContent()
+                } else {
+                    drawContext.canvas.save()
+                    drawContext.canvas.nativeCanvas.concat(Matrix().apply { setValues(warp.toFloats()) })
+                    drawContent()
+                    drawContext.canvas.restore()
+                }
+            }
             .graphicsLayer {
                 val p = progress.floatValue
                 val unit = unitOf(size)
-                val to = anchor(transform.inPixels(unit))
+                val to = transform.inPixels(unit)
                 if (p >= 1f) {
                     translationX = to.offsetX
                     translationY = to.offsetY
@@ -156,7 +171,7 @@ fun OverlayImage(
                     rotationZ = to.rotationDeg
                 } else {
                     // Lerping the effective (signed) scale makes a flip squash through zero and open the other way.
-                    val f = anchor(tracker.from.inPixels(unit))
+                    val f = tracker.from.inPixels(unit)
                     translationX = lerp(f.offsetX, to.offsetX, p)
                     translationY = lerp(f.offsetY, to.offsetY, p)
                     scaleX = lerp(f.effectiveScaleX(), to.effectiveScaleX(), p)
@@ -197,7 +212,7 @@ fun OverlayImage(
         }
         if (editingCorners) {
             fittedRect(boxSize, imageSize.value)?.let { rect ->
-                CornerHandles(transform = anchor(transform.inPixels(unitOf(boxSize))), rect = rect, box = boxSize, onCornerDrag = onCornerDrag)
+                CornerHandles(transform = transform.inPixels(unitOf(boxSize)), rect = rect, box = boxSize, warp = anchorWarp(), onCornerDrag = onCornerDrag)
             }
         } else if (!locked) {
             Icon(

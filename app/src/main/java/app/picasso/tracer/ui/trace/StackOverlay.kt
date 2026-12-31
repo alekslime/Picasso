@@ -4,6 +4,7 @@ import app.picasso.tracer.domain.model.TraceFilter
 import app.picasso.tracer.domain.model.LineColor
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import app.picasso.tracer.camera.ScreenWarp
 import app.picasso.tracer.domain.model.OverlayTransform
 import app.picasso.tracer.filters.GpuFilters
 import java.io.File
@@ -21,7 +22,7 @@ fun StackOverlay(
     contrast: Float,
     lineColor: LineColor,
     animationKey: Int,
-    anchor: (OverlayTransform) -> OverlayTransform,
+    anchorWarp: () -> ScreenWarp,
 ) {
     val content = if (entry.filter.needsBitmap()) {
         // Edges and posterize need a bitmap; draw nothing until it is ready rather than flash the raw image.
@@ -41,6 +42,6 @@ fun StackOverlay(
             GpuFilters.colorFilterFor(entry.filter, brightness, contrast, lines)
         },
         onGesture = { _, _, _, _ -> },
-        anchor = anchor,
+        anchorWarp = anchorWarp,
     )
 }

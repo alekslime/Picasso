@@ -51,14 +51,12 @@ fun AnchorBar(
         }
         if (ar) {
             val copy = when {
-                engine == ArEngine.CORE && status == ArStatus.Searching ->
-                    stringResource(R.string.ar_searching)
-                engine == ArEngine.CORE && status == ArStatus.Locked ->
-                    stringResource(R.string.ar_locked_on)
-                else -> stringResource(R.string.ar_anchor_hint)
+                status == ArStatus.Locked -> R.string.ar_locked_on
+                engine == ArEngine.CORE -> R.string.ar_searching
+                else -> R.string.ar_looking
             }
             Text(
-                copy,
+                stringResource(copy),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

@@ -201,7 +201,7 @@ app/src/main/java/app/picasso/tracer/
 │   ├── settings/      theme, Pro, defaults
 │   ├── nav/           navigation
 │   └── theme/         colors, type, theme
-├── camera/            CameraX, ARCore anchor, motion tracking
+├── camera/            CameraX, AR anchor (ARCore or paper tracking)
 ├── filters/           GPU and bitmap filters, step generator
 ├── data/              Room database, image store, settings
 ├── domain/            models and repository interfaces

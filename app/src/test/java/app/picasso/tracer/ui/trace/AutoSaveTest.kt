@@ -1,6 +1,6 @@
 package app.picasso.tracer.ui.trace
 
-import app.picasso.tracer.camera.AnchorDrift
+import app.picasso.tracer.camera.ArStatus
 import app.picasso.tracer.domain.model.Project
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
@@ -18,16 +18,14 @@ class AutoSaveTest {
     private val project = Project(id = 1, imagePath = "/a.jpg", name = "P", createdAt = 1, updatedAt = 1)
 
     @Test
-    fun `an edit is saved while compare flash and AR drift keep running`() = runTest {
+    fun `an edit is saved while compare flash and AR status keep running`() = runTest {
         val state = MutableStateFlow(TraceUiState(project = project))
         val saved = mutableListOf<Float>()
         backgroundScope.launch { state.autoSaves().collect { saved += it.opacity } }
         backgroundScope.launch {
-            var n = 0f
             while (true) {
                 delay(100)
-                n++
-                state.update { it.copy(strobePhase = !it.strobePhase, anchorDrift = AnchorDrift(n, n)) }
+                state.update { it.copy(strobePhase = !it.strobePhase, arStatus = if (it.strobePhase) ArStatus.Locked else ArStatus.Searching) }
             }
         }
         runCurrent()
